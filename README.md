@@ -40,10 +40,35 @@ Pillow. RAW and HEIC/HEIF images use `rawpy` when installed, otherwise macOS
 their first-page handling follows `gallery-maker`'s `fix_images()`
 implementation in `vedranaa/gallery_maker`.
 
+### WebP compression
+
 WebP output is lossy by default. `--quality` (1-100, default 85) controls lossy
-image quality, and `--lossy` explicitly selects lossy mode. Pass `--lossless`
-to preserve full image fidelity; in lossless mode, `--quality` controls
-compression effort. Lossless WebP files are usually larger than lossy files.
+image quality and compression effort in lossless mode. Lossless WebP files
+preserve full image fidelity but are usually larger.
+
+Balanced lossy output for a general photo gallery:
+
+```sh
+uv run microgallery ingest --output webp/ --lossy --quality 85 \
+  "Beautiful pics-20270101T181829Z-1-*.zip"
+```
+
+Smaller lossy files for faster sharing or limited storage; quality 60 trades
+some fine detail for a noticeably smaller gallery:
+
+```sh
+uv run microgallery ingest --output webp/ --lossy --quality 60 \
+  "Beautiful pics-20270101T181829Z-1-*.zip"
+```
+
+Lossless output for archival copies where every pixel must be preserved. Here
+`--quality 90` sets compression effort, not image quality: the image stays
+lossless, while a higher value spends more CPU time looking for smaller files:
+
+```sh
+uv run microgallery ingest --output webp/ --lossless --quality 90 \
+  "Beautiful pics-20270101T181829Z-1-*.zip"
+```
 
 ## License
 
