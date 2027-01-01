@@ -35,9 +35,12 @@ On POSIX systems, backslash-escaped spaces in patterns are also accepted.
 The `ingest` command reads common image formats (JPEG, PNG, TIFF, WebP, BMP,
 GIF), PDF files, camera RAW formats (CR2, CR3, NEF, ARW, DNG, RAF, ORF, RW2,
 and others), and HEIC/HEIF images from the archives, converts them to WebP, and
-writes them to the output folder. Existing file names get a numeric suffix when
-multiple archives contain the same stem. Standard formats are decoded with
-Pillow. RAW and HEIC/HEIF images use `rawpy` when installed, otherwise macOS
+writes them to the output folder. Output files are named
+`<archive-stem>-<member-stem>.webp`, for example
+`Beautiful pics-20270101T181829Z-1-001-A02A4044.webp`. If two members within the
+same archive yield the same name, a numeric suffix is added. Standard formats
+are decoded with Pillow. RAW and HEIC/HEIF images use `rawpy` when installed,
+otherwise macOS
 `sips` or ImageMagick. PDF files are converted with `pdf2image` and poppler;
 their first-page handling follows `gallery-maker`'s `fix_images()`
 implementation in `vedranaa/gallery_maker`. EXIF orientation is applied before

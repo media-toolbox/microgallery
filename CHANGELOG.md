@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Ingest:** Added lossless WebP encoding via `--lossless` and compression tuning via `--compression`.
 - **Ingest:** Added proportional image resizing with `--resize`.
 - **Ingest:** Added the `ingest` subcommand for converting JPG and CR3 images from ZIP archives to WebP.
+- **Ingest:** Prefixed output names with archive stems to avoid cross-archive collisions.
 
 ### Changed
 
