@@ -14,3 +14,8 @@ archives into a static photo gallery:
 - An `index` subcommand that runs `gallery-maker` to generate an `index.html`
   gallery from the WebP folder.
 - A fork of `gallery-maker` that adds WebP support, proposed upstream as well.
+
+## License
+
+microgallery is licensed under the GNU Affero General Public License v3.0 or
+later. The license matches the GPL license of `gallery-maker`.

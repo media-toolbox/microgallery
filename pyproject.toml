@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "A photo gallery that fits into a box."
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "MIT" }
+license = { text = "AGPL-3.0-or-later" }
 authors = [{ name = "media-toolbox contributors" }]
 dependencies = [
   "click>=8.1",
