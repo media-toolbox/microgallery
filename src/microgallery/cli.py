@@ -9,7 +9,7 @@ from pathlib import Path
 import click
 
 from . import __version__
-from .ingest import IngestError, ingest_archives
+from .ingest import ArchiveIngestor, IngestError
 
 
 @click.group()
@@ -88,7 +88,7 @@ def ingest(
     try:
         expanded = _expand_archive_patterns(archives)
         with _log_progress():
-            report = ingest_archives(expanded, output_dir, quality=quality)
+            report = ArchiveIngestor(output_dir, quality=quality).ingest(expanded)
     except (IngestError, OSError) as exc:
         raise click.ClickException(str(exc)) from exc
 

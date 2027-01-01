@@ -176,10 +176,10 @@ class ImageConverter:
         if executable is None:
             raise RuntimeError("sips is not available")
         target = workdir / "sips.png"
-        _run_command(
+        ImageConverter._run_command(
             [executable, "-s", "format", "png", str(source), "--out", str(target)]
         )
-        return _open_generated_image(target)
+        return ImageConverter._open_generated_image(target)
 
     @staticmethod
     def _load_external_with_imagemagick(
@@ -190,8 +190,8 @@ class ImageConverter:
         if executable is None:
             raise RuntimeError("ImageMagick is not available")
         target = workdir / "imagemagick.png"
-        _run_command([executable, str(source), str(target)])
-        return _open_generated_image(target)
+        ImageConverter._run_command([executable, str(source), str(target)])
+        return ImageConverter._open_generated_image(target)
 
     def _encode_webp(self, image: Image.Image) -> bytes:
         """Encode a decoded image as WebP bytes."""
@@ -204,90 +204,123 @@ class ImageConverter:
             raise ImageConversionError(f"cannot encode WebP image: {exc}") from exc
         return buffer.getvalue()
 
+    @staticmethod
+    def _run_command(command: list[str]) -> None:
+        """Run an external decoder command and report its failure output."""
+        try:
+            subprocess.run(command, check=True, capture_output=True, text=True)
+        except subprocess.CalledProcessError as exc:
+            detail = (exc.stderr or exc.stdout or str(exc)).strip()
+            raise RuntimeError(detail) from exc
 
-def ingest_archives(
-    archives: Sequence[Path], output_dir: Path, quality: int = 85
-) -> IngestReport:
+    @staticmethod
+    def _open_generated_image(path: Path) -> Image.Image:
+        """Load an image produced by an external decoder."""
+        if not path.is_file():
+            raise RuntimeError(f"decoder did not create {path.name}")
+        try:
+            with Image.open(path) as image:
+                image.load()
+                return image.copy()
+        except Exception as exc:
+            raise RuntimeError(f"cannot open decoded image: {exc}") from exc
+
+
+class ArchiveIngestor:
     """Extract images from ZIP archives and convert them to WebP."""
-    converter = ImageConverter(quality=quality)
-    report = IngestReport()
-    output_dir.mkdir(parents=True, exist_ok=True)
-    used_stems: set[str] = set()
 
-    for archive in archives:
+    def __init__(self, output_dir: Path, quality: int = 85) -> None:
+        self.output_dir = output_dir
+        self.converter = ImageConverter(quality=quality)
+
+    def ingest(self, archives: Sequence[Path]) -> IngestReport:
+        """Ingest all images from the given ZIP archives."""
+        report = IngestReport()
+        self.output_dir.mkdir(parents=True, exist_ok=True)
+        used_stems: set[str] = set()
+
+        for archive in archives:
+            self._ingest_archive(archive, report, used_stems)
+
+        logger.info(
+            "Processed %d archive(s): %d converted, %d failed.",
+            len(archives),
+            len(report.converted),
+            len(report.failures),
+        )
+        return report
+
+    def _ingest_archive(
+        self, archive: Path, report: IngestReport, used_stems: set[str]
+    ) -> None:
+        """Ingest all candidate images from one archive."""
         logger.info("Reading archive %s", archive)
         try:
             with zipfile.ZipFile(archive) as bundle:
                 members = sorted(bundle.infolist(), key=lambda item: item.filename)
                 for member in members:
-                    if not _is_candidate(member):
-                        logger.debug("Skipping archive member %s:%s", archive, member.filename)
-                        continue
-                    source = f"{archive}:{member.filename}"
-                    try:
-                        logger.info("Converting %s", source)
-                        data = bundle.read(member)
-                        content = converter.convert(
-                            data, Path(member.filename).suffix.lower()
+                    if not self._is_candidate(member):
+                        logger.debug(
+                            "Skipping archive member %s:%s", archive, member.filename
                         )
-                        stem = _unique_stem(Path(member.filename).stem, used_stems)
-                        target = output_dir / f"{stem}.webp"
-                        target.write_bytes(content)
-                        report.converted.append(target)
-                        logger.info("Wrote %s", target)
-                    except Exception as exc:
-                        logger.warning("Failed to convert %s: %s", source, exc)
-                        report.failures.append(IngestFailure(source, str(exc)))
+                        continue
+                    self._ingest_member(
+                        archive, member, bundle, report, used_stems
+                    )
         except (OSError, zipfile.BadZipFile) as exc:
             logger.error("Cannot read archive %s: %s", archive, exc)
             raise IngestError(f"cannot read archive {archive}: {exc}") from exc
-    logger.info(
-        "Processed %d archive(s): %d converted, %d failed.",
-        len(archives),
-        len(report.converted),
-        len(report.failures),
-    )
-    return report
+
+    def _ingest_member(
+        self,
+        archive: Path,
+        member: zipfile.ZipInfo,
+        bundle: zipfile.ZipFile,
+        report: IngestReport,
+        used_stems: set[str],
+    ) -> None:
+        """Convert one archive member and write it to the output folder."""
+        source = f"{archive}:{member.filename}"
+        try:
+            logger.info("Converting %s", source)
+            data = bundle.read(member)
+            content = self.converter.convert(
+                data, Path(member.filename).suffix.lower()
+            )
+            stem = self._unique_stem(Path(member.filename).stem, used_stems)
+            target = self.output_dir / f"{stem}.webp"
+            target.write_bytes(content)
+            report.converted.append(target)
+            logger.info("Wrote %s", target)
+        except Exception as exc:
+            logger.warning("Failed to convert %s: %s", source, exc)
+            report.failures.append(IngestFailure(source, str(exc)))
+
+    @staticmethod
+    def _is_candidate(member: zipfile.ZipInfo) -> bool:
+        """Return whether a ZIP member is an image that should be ingested."""
+        if member.is_dir():
+            return False
+        path = Path(member.filename)
+        if "__MACOSX" in path.parts or path.name.startswith("."):
+            return False
+        return path.suffix.lower() in IMAGE_EXTENSIONS
+
+    @staticmethod
+    def _unique_stem(stem: str, used: set[str]) -> str:
+        """Return a case-insensitive unique output stem."""
+        base = stem.strip() or "image"
+        candidate = base
+        counter = 2
+        while candidate.casefold() in used:
+            candidate = f"{base}-{counter}"
+            counter += 1
+        used.add(candidate.casefold())
+        return candidate
 
 
-def _is_candidate(member: zipfile.ZipInfo) -> bool:
-    """Return whether a ZIP member is an image that should be ingested."""
-    if member.is_dir():
-        return False
-    path = Path(member.filename)
-    if "__MACOSX" in path.parts or path.name.startswith("."):
-        return False
-    return path.suffix.lower() in IMAGE_EXTENSIONS
-
-
-def _unique_stem(stem: str, used: set[str]) -> str:
-    """Return a case-insensitive unique output stem."""
-    base = stem.strip() or "image"
-    candidate = base
-    counter = 2
-    while candidate.casefold() in used:
-        candidate = f"{base}-{counter}"
-        counter += 1
-    used.add(candidate.casefold())
-    return candidate
-
-
-def _run_command(command: list[str]) -> None:
-    """Run an external decoder command and report its failure output."""
-    try:
-        subprocess.run(command, check=True, capture_output=True, text=True)
-    except subprocess.CalledProcessError as exc:
-        detail = (exc.stderr or exc.stdout or str(exc)).strip()
-        raise RuntimeError(detail) from exc
-
-
-def _open_generated_image(path: Path) -> Image.Image:
-    """Load an image produced by an external decoder."""
-    if not path.is_file():
-        raise RuntimeError(f"decoder did not create {path.name}")
-    try:
-        with Image.open(path) as image:
-            image.load()
-            return image.copy()
-    except Exception as exc:
-        raise RuntimeError(f"cannot open decoded image: {exc}") from exc
+def ingest_archives(
+    archives: Sequence[Path], output_dir: Path, quality: int = 85
+) -> IngestReport:
+    """Extract images from ZIP archives and convert them to WebP."""
+    return ArchiveIngestor(output_dir, quality=quality).ingest(archives)
