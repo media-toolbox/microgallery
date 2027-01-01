@@ -12,6 +12,7 @@ license = { text = "AGPL-3.0-or-later" }
 authors = [{ name = "media-toolbox contributors" }]
 dependencies = [
   "click>=8.1",
+  "pillow>=11",
 ]
 
 [project.scripts]

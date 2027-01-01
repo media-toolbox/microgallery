@@ -1,0 +1,121 @@
+"""Tests for ZIP ingestion and WebP conversion."""
+
+import io
+import zipfile
+from pathlib import Path
+
+import pytest
+from click.testing import CliRunner
+from PIL import Image
+
+from microgallery.cli import cli
+from microgallery.ingest import ImageConverter
+
+
+def make_image(data: bytes) -> bytes:
+    """Create a small JPEG image in memory."""
+    image = Image.new("RGB", (8, 6), color=(120, 80, 40))
+    buffer = io.BytesIO()
+    image.save(buffer, format="JPEG")
+    return buffer.getvalue()
+
+
+def make_archive(path: Path, members: dict[str, bytes]) -> Path:
+    """Write a ZIP archive with the given member names and bytes."""
+    with zipfile.ZipFile(path, "w") as bundle:
+        for name, data in members.items():
+            bundle.writestr(name, data)
+    return path
+
+
+def test_ingest_converts_images_from_archives(tmp_path: Path) -> None:
+    """JPG images in nested archive folders become WebP files."""
+    first = make_archive(
+        tmp_path / "first.zip",
+        {
+            "photos/Trip/IMG_0001.JPG": make_image(b"first"),
+            "photos/notes.txt": b"not an image",
+            "__MACOSX/photos/._IMG_0001.JPG": b"metadata",
+        },
+    )
+    second = make_archive(
+        tmp_path / "second.zip",
+        {
+            "IMG_0002.jpeg": make_image(b"second"),
+            "IMG_0001.JPG": make_image(b"duplicate stem"),
+        },
+    )
+    output = tmp_path / "webp"
+
+    result = CliRunner().invoke(
+        cli, ["ingest", "--output", str(output), str(first), str(second)]
+    )
+
+    assert result.exit_code == 0
+    assert "Converted 3 image(s)" in result.output
+    names = sorted(path.name for path in output.iterdir())
+    assert names == ["IMG_0001-2.webp", "IMG_0001.webp", "IMG_0002.webp"]
+    with Image.open(output / "IMG_0001.webp") as image:
+        assert image.format == "WEBP"
+        assert image.size == (8, 6)
+
+
+def test_ingest_dispatches_cr3_conversion(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """CR3 members are decoded through the raw-image loader."""
+    decoded = Image.new("RGB", (4, 3), color=(10, 20, 30))
+    converter = ImageConverter()
+    monkeypatch.setattr(converter, "_load_raw", lambda data: decoded)
+    monkeypatch.setattr(
+        "microgallery.ingest.ImageConverter", lambda quality: converter
+    )
+    archive = make_archive(tmp_path / "raw.zip", {"IMG_0003.CR3": b"raw data"})
+    output = tmp_path / "webp"
+
+    result = CliRunner().invoke(cli, ["ingest", "-o", str(output), str(archive)])
+
+    assert result.exit_code == 0
+    assert (output / "IMG_0003.webp").is_file()
+
+
+def test_ingest_reports_conversion_failures(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Invalid CR3 data is reported and exits non-zero."""
+    archive = make_archive(tmp_path / "broken.zip", {"broken.CR3": b"not raw"})
+
+    def fail(data: bytes) -> Image.Image:
+        raise ValueError("unsupported raw image")
+
+    monkeypatch.setattr(
+        "microgallery.ingest.ImageConverter",
+        type(
+            "FailingConverter",
+            (),
+            {
+                "__init__": lambda self, quality=85: None,
+                "convert": lambda self, data, extension: fail(data),
+            },
+        ),
+    )
+    output = tmp_path / "webp"
+
+    result = CliRunner().invoke(cli, ["ingest", "-o", str(output), str(archive)])
+
+    assert result.exit_code != 0
+    assert "unsupported raw image" in result.output
+    assert list(output.iterdir()) == []
+
+
+def test_ingest_rejects_invalid_archive(tmp_path: Path) -> None:
+    """A non-ZIP input archive produces a clear error."""
+    archive = tmp_path / "invalid.zip"
+    archive.write_bytes(b"not a zip archive")
+
+    result = CliRunner().invoke(
+        cli, ["ingest", "-o", str(tmp_path / "webp"), str(archive)]
+    )
+
+    assert result.exit_code != 0
+    assert "cannot read archive" in result.output

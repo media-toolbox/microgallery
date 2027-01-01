@@ -15,6 +15,26 @@ archives into a static photo gallery:
   gallery from the WebP folder.
 - A fork of `gallery-maker` that adds WebP support, proposed upstream as well.
 
+## Instructions
+
+### Ingest camera archives
+
+Sync the project environment and ingest one or more ZIP archives:
+
+```sh
+uv sync
+uv run microgallery ingest --output webp/ \
+  "Beautiful pics-20270101T181829Z-1-001.zip" \
+  "Beautiful pics-20270101T181829Z-1-002.zip" \
+  "Beautiful pics-20270101T181829Z-1-003.zip"
+```
+
+The `ingest` command reads JPG, JPEG, and CR3 images from the archives, converts
+them to WebP, and writes them to the output folder. Existing file names get a
+numeric suffix when multiple archives contain the same stem. JPG images are
+decoded with Pillow. CR3 images use `rawpy` when installed, otherwise macOS
+`sips` or ImageMagick.
+
 ## License
 
 microgallery is licensed under the GNU Affero General Public License v3.0 or
