@@ -2,6 +2,7 @@
 
 import glob
 import logging
+import os
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -44,10 +45,18 @@ def _expand_archive_patterns(patterns: tuple[Path, ...]) -> tuple[Path, ...]:
     for pattern in patterns:
         # expanduser() resolves ~ via HOME on POSIX and USERPROFILE on Windows.
         expanded = str(pattern.expanduser())
-        matches = sorted(
-            Path(match) for match in glob.glob(expanded, recursive=True)
-        )
-        files = [match for match in matches if match.is_file()]
+        candidates = [expanded]
+        if os.name != "nt" and "\\ " in expanded:
+            # Accept paths copied from POSIX shells with escaped spaces.
+            candidates.append(expanded.replace("\\ ", " "))
+        files: list[Path] = []
+        for candidate in candidates:
+            matches = sorted(
+                Path(match) for match in glob.glob(candidate, recursive=True)
+            )
+            files = [match for match in matches if match.is_file()]
+            if files:
+                break
         if not files:
             raise click.BadParameter(
                 f"no archive files match {pattern}", param_hint="'ARCHIVES...'"

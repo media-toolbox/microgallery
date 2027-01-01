@@ -1,6 +1,7 @@
 """Tests for ZIP ingestion and WebP conversion."""
 
 import io
+import os
 import zipfile
 from pathlib import Path
 
@@ -248,6 +249,35 @@ def test_ingest_expands_home_directory(
             "-o",
             str(output),
             "~/Downloads/pics-1-*.zip",
+        ],
+    )
+
+    assert result.exit_code == 0
+    assert [path.name for path in output.iterdir()] == ["photo.webp"]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX shell escaping")
+def test_ingest_expands_escaped_space_in_home_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """POSIX shell-escaped spaces work together with a leading tilde."""
+    home = tmp_path / "home"
+    downloads = home / "Downloads"
+    downloads.mkdir(parents=True)
+    make_archive(
+        downloads / "Beautiful pics-1-001.zip", {"photo.jpg": make_image()}
+    )
+    output = tmp_path / "webp"
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+
+    result = CliRunner().invoke(
+        cli,
+        [
+            "ingest",
+            "-o",
+            str(output),
+            "~/Downloads/Beautiful\\ pics-1-*.zip",
         ],
     )
 
