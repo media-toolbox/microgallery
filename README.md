@@ -29,11 +29,13 @@ uv run microgallery ingest --output webp/ \
   "Beautiful pics-20270101T181829Z-1-003.zip"
 ```
 
-The `ingest` command reads JPG, JPEG, and CR3 images from the archives, converts
-them to WebP, and writes them to the output folder. Existing file names get a
-numeric suffix when multiple archives contain the same stem. JPG images are
-decoded with Pillow. CR3 images use `rawpy` when installed, otherwise macOS
-`sips` or ImageMagick.
+The `ingest` command reads common image formats (JPEG, PNG, TIFF, WebP, BMP,
+GIF), camera RAW formats (CR2, CR3, NEF, ARW, DNG, RAF, ORF, RW2, and others),
+and HEIC/HEIF images from the archives, converts them to WebP, and writes them
+to the output folder. Existing file names get a numeric suffix when multiple
+archives contain the same stem. Standard formats are decoded with Pillow. RAW
+and HEIC/HEIF images use `rawpy` when installed, otherwise macOS `sips` or
+ImageMagick.
 
 ## License
 

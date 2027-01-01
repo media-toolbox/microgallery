@@ -13,7 +13,41 @@ from pathlib import Path
 
 from PIL import Image, ImageOps
 
-IMAGE_EXTENSIONS = frozenset({".cr3", ".jpeg", ".jpg"})
+STANDARD_IMAGE_EXTENSIONS = frozenset(
+    {".bmp", ".gif", ".jpeg", ".jpg", ".png", ".tif", ".tiff", ".webp"}
+)
+RAW_IMAGE_EXTENSIONS = frozenset(
+    {
+        ".3fr",
+        ".arw",
+        ".cr2",
+        ".cr3",
+        ".crw",
+        ".dcr",
+        ".dng",
+        ".erf",
+        ".fff",
+        ".iiq",
+        ".kdc",
+        ".mef",
+        ".mos",
+        ".mrw",
+        ".nef",
+        ".nrw",
+        ".orf",
+        ".pef",
+        ".raf",
+        ".raw",
+        ".rw2",
+        ".rwl",
+        ".sr2",
+        ".srf",
+        ".srw",
+        ".x3f",
+    }
+)
+EXTERNAL_IMAGE_EXTENSIONS = RAW_IMAGE_EXTENSIONS | {".heic", ".heif"}
+IMAGE_EXTENSIONS = STANDARD_IMAGE_EXTENSIONS | EXTERNAL_IMAGE_EXTENSIONS
 
 
 class IngestError(Exception):
@@ -41,22 +75,23 @@ class IngestReport:
 
 
 class ImageConverter:
-    """Convert JPG and CR3 image data to WebP."""
+    """Convert supported image data to WebP."""
 
     def __init__(self, quality: int = 85) -> None:
         self.quality = quality
 
     def convert(self, data: bytes, extension: str) -> bytes:
         """Return WebP bytes for an image with the given extension."""
-        if extension.lower() == ".cr3":
-            image = self._load_raw(data)
+        ext = extension.lower()
+        if ext in EXTERNAL_IMAGE_EXTENSIONS:
+            image = self._load_external(data, ext)
         else:
             image = self._load_standard(data)
         return self._encode_webp(image)
 
     @staticmethod
     def _load_standard(data: bytes) -> Image.Image:
-        """Decode a JPEG image and apply its EXIF orientation."""
+        """Decode a standard image and apply its EXIF orientation."""
         try:
             with Image.open(io.BytesIO(data)) as image:
                 image.load()
@@ -65,18 +100,18 @@ class ImageConverter:
         except Exception as exc:
             raise ImageConversionError(f"cannot decode image: {exc}") from exc
 
-    def _load_raw(self, data: bytes) -> Image.Image:
-        """Decode CR3 data with rawpy, macOS sips, or ImageMagick."""
+    def _load_external(self, data: bytes, extension: str) -> Image.Image:
+        """Decode RAW or HEIF data with rawpy, macOS sips, or ImageMagick."""
         with tempfile.TemporaryDirectory(prefix="microgallery-") as tmp:
-            source = Path(tmp) / "source.cr3"
+            source = Path(tmp) / f"source{extension}"
             source.write_bytes(data)
             workdir = Path(tmp)
 
-            # Raw decoders are tried from the most portable option to system tools.
+            # External decoders are tried from the most portable option onward.
             loaders = (
-                self._load_raw_with_rawpy,
-                self._load_raw_with_sips,
-                self._load_raw_with_imagemagick,
+                self._load_external_with_rawpy,
+                self._load_external_with_sips,
+                self._load_external_with_imagemagick,
             )
             errors: list[str] = []
             for loader in loaders:
@@ -84,11 +119,14 @@ class ImageConverter:
                     return loader(source, workdir)
                 except Exception as exc:
                     errors.append(f"{loader.__name__}: {exc}")
-            raise ImageConversionError(f"cannot decode CR3 image ({'; '.join(errors)})")
+            label = extension.lstrip(".").upper()
+            raise ImageConversionError(
+                f"cannot decode {label} image ({'; '.join(errors)})"
+            )
 
     @staticmethod
-    def _load_raw_with_rawpy(source: Path, _workdir: Path) -> Image.Image:
-        """Decode a CR3 file using rawpy when installed."""
+    def _load_external_with_rawpy(source: Path, _workdir: Path) -> Image.Image:
+        """Decode a RAW file using rawpy when installed."""
         try:
             import rawpy  # type: ignore[import-not-found]
         except ImportError as exc:
@@ -97,8 +135,8 @@ class ImageConverter:
             return Image.fromarray(raw.postprocess())
 
     @staticmethod
-    def _load_raw_with_sips(source: Path, workdir: Path) -> Image.Image:
-        """Decode a CR3 file with the macOS sips utility."""
+    def _load_external_with_sips(source: Path, workdir: Path) -> Image.Image:
+        """Decode a RAW or HEIF file with the macOS sips utility."""
         executable = shutil.which("sips")
         if executable is None:
             raise RuntimeError("sips is not available")
@@ -109,8 +147,10 @@ class ImageConverter:
         return _open_generated_image(target)
 
     @staticmethod
-    def _load_raw_with_imagemagick(source: Path, workdir: Path) -> Image.Image:
-        """Decode a CR3 file with ImageMagick."""
+    def _load_external_with_imagemagick(
+        source: Path, workdir: Path
+    ) -> Image.Image:
+        """Decode a RAW or HEIF file with ImageMagick."""
         executable = shutil.which("magick") or shutil.which("convert")
         if executable is None:
             raise RuntimeError("ImageMagick is not available")

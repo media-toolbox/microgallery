@@ -12,11 +12,11 @@ from microgallery.cli import cli
 from microgallery.ingest import ImageConverter
 
 
-def make_image(data: bytes) -> bytes:
-    """Create a small JPEG image in memory."""
+def make_image(image_format: str = "JPEG") -> bytes:
+    """Create a small image in memory using the requested format."""
     image = Image.new("RGB", (8, 6), color=(120, 80, 40))
     buffer = io.BytesIO()
-    image.save(buffer, format="JPEG")
+    image.save(buffer, format=image_format)
     return buffer.getvalue()
 
 
@@ -33,7 +33,7 @@ def test_ingest_converts_images_from_archives(tmp_path: Path) -> None:
     first = make_archive(
         tmp_path / "first.zip",
         {
-            "photos/Trip/IMG_0001.JPG": make_image(b"first"),
+            "photos/Trip/IMG_0001.JPG": make_image(),
             "photos/notes.txt": b"not an image",
             "__MACOSX/photos/._IMG_0001.JPG": b"metadata",
         },
@@ -41,8 +41,8 @@ def test_ingest_converts_images_from_archives(tmp_path: Path) -> None:
     second = make_archive(
         tmp_path / "second.zip",
         {
-            "IMG_0002.jpeg": make_image(b"second"),
-            "IMG_0001.JPG": make_image(b"duplicate stem"),
+            "IMG_0002.jpeg": make_image(),
+            "IMG_0001.JPG": make_image(),
         },
     )
     output = tmp_path / "webp"
@@ -60,17 +60,38 @@ def test_ingest_converts_images_from_archives(tmp_path: Path) -> None:
         assert image.size == (8, 6)
 
 
-def test_ingest_dispatches_cr3_conversion(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def test_ingest_converts_additional_standard_formats(tmp_path: Path) -> None:
+    """PNG and TIFF archive members are converted as well."""
+    archive = make_archive(
+        tmp_path / "formats.zip",
+        {
+            "photo.png": make_image("PNG"),
+            "scan.TIFF": make_image("TIFF"),
+        },
+    )
+    output = tmp_path / "webp"
+
+    result = CliRunner().invoke(cli, ["ingest", "-o", str(output), str(archive)])
+
+    assert result.exit_code == 0
+    names = sorted(path.name for path in output.iterdir())
+    assert names == ["photo.webp", "scan.webp"]
+
+
+@pytest.mark.parametrize("extension", ["CR3", "NEF", "DNG", "HEIC"])
+def test_ingest_dispatches_external_conversion(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, extension: str
 ) -> None:
-    """CR3 members are decoded through the raw-image loader."""
+    """RAW and HEIF members are decoded through the external-image loader."""
     decoded = Image.new("RGB", (4, 3), color=(10, 20, 30))
     converter = ImageConverter()
-    monkeypatch.setattr(converter, "_load_raw", lambda data: decoded)
+    monkeypatch.setattr(
+        converter, "_load_external", lambda data, ext: decoded
+    )
     monkeypatch.setattr(
         "microgallery.ingest.ImageConverter", lambda quality: converter
     )
-    archive = make_archive(tmp_path / "raw.zip", {"IMG_0003.CR3": b"raw data"})
+    archive = make_archive(tmp_path / "raw.zip", {f"IMG_0003.{extension}": b"raw data"})
     output = tmp_path / "webp"
 
     result = CliRunner().invoke(cli, ["ingest", "-o", str(output), str(archive)])
