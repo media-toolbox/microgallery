@@ -457,6 +457,45 @@ def test_pixel_limit_external_loader_prefers_imagemagick(
     converter._load_external(b"raw", ".cr3")
 
     assert calls == ["rawpy", "imagemagick"]
+    assert converter._imagemagick_usable is True
+
+
+def test_pixel_limit_loader_caches_imagemagick_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """After an ImageMagick failure, later files try sips first."""
+    from microgallery.resize import ResizeSpec
+
+    converter = ImageConverter(resize=ResizeSpec.parse("240x"))
+    calls: list[str] = []
+
+    def rawpy(source: Path, workdir: Path) -> object:
+        calls.append("rawpy")
+        raise RuntimeError("unavailable")
+
+    def imagemagick(source: Path, workdir: Path) -> object:
+        calls.append("imagemagick")
+        raise RuntimeError("unsupported format")
+
+    def sips(
+        source: Path, workdir: Path
+    ) -> tuple[Image.Image, tuple[int, int]]:
+        calls.append("sips")
+        return Image.new("RGB", (240, 180)), (240, 180)
+
+    monkeypatch.setattr(converter, "_load_external_with_rawpy", rawpy)
+    monkeypatch.setattr(
+        converter, "_load_external_with_imagemagick", imagemagick
+    )
+    monkeypatch.setattr(converter, "_load_external_with_sips", sips)
+
+    converter._load_external(b"raw", ".cr3")
+    assert calls == ["rawpy", "imagemagick", "sips"]
+    assert converter._imagemagick_usable is False
+
+    calls.clear()
+    converter._load_external(b"raw", ".cr3")
+    assert calls == ["rawpy", "sips"]
 
 
 def test_imagemagick_uses_python_resize_target(

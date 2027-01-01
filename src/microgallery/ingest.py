@@ -98,6 +98,7 @@ class ImageConverter:
         self.lossless = lossless
         self.compression = compression
         self.resize = resize
+        self._imagemagick_usable: bool | None = None
 
     def convert(self, data: bytes, extension: str) -> bytes:
         """Return WebP bytes for an image with the given extension."""
@@ -199,8 +200,13 @@ class ImageConverter:
             source.write_bytes(data)
             workdir = Path(tmp)
 
-            # Prefer ImageMagick for pixel limits; sips handles percentage resize.
-            if self.resize is not None and self.resize.percent is None:
+            # Prefer ImageMagick for pixel limits after a successful probe.
+            prefer_imagemagick = (
+                self.resize is not None
+                and self.resize.percent is None
+                and self._imagemagick_usable is not False
+            )
+            if prefer_imagemagick:
                 loaders = (
                     self._load_external_with_rawpy,
                     self._load_external_with_imagemagick,
@@ -215,9 +221,15 @@ class ImageConverter:
             errors: list[str] = []
             for loader in loaders:
                 try:
-                    return loader(source, workdir)
+                    result = loader(source, workdir)
                 except Exception as exc:
+                    if loader == self._load_external_with_imagemagick:
+                        self._imagemagick_usable = False
                     errors.append(f"{loader.__name__}: {exc}")
+                    continue
+                if loader == self._load_external_with_imagemagick:
+                    self._imagemagick_usable = True
+                return result
             label = extension.lstrip(".").upper()
             raise ImageConversionError(
                 f"cannot decode {label} image ({'; '.join(errors)})"
