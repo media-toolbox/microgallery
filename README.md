@@ -40,7 +40,34 @@ multiple archives contain the same stem. Standard formats are decoded with
 Pillow. RAW and HEIC/HEIF images use `rawpy` when installed, otherwise macOS
 `sips` or ImageMagick. PDF files are converted with `pdf2image` and poppler;
 their first-page handling follows `gallery-maker`'s `fix_images()`
-implementation in `vedranaa/gallery_maker`.
+implementation in `vedranaa/gallery_maker`. EXIF orientation is applied before
+resizing and conversion.
+
+### Resize images
+
+Use `--resize` to reduce image dimensions while preserving the original aspect
+ratio:
+
+- `25%` scales width and height to 25% of the original dimensions.
+- `240x` limits the width to 240 pixels.
+- `x480` limits the height to 480 pixels.
+- `240x480` fits the image inside a 240x480 pixel box.
+
+Pixel limits never upscale smaller images, and percentages above 100 upscale.
+For example, resize a batch to 25% of its dimensions:
+
+```sh
+uv run microgallery ingest --output webp/ --resize 25% \
+  "Beautiful pics-20270101T181829Z-1-*.zip"
+```
+
+Or combine resizing with lossy compression to keep gallery size small:
+
+```sh
+uv run microgallery ingest --output webp/ --resize 240x \
+  --lossy --quality 60 --compression 6 \
+  "Beautiful pics-20270101T181829Z-1-*.zip"
+```
 
 ### WebP compression
 
