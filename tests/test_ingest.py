@@ -317,9 +317,29 @@ def test_converter_uses_half_size_for_small_percentage(
     source = tmp_path / "source.cr3"
     source.write_bytes(b"raw")
 
-    converter._load_external_with_rawpy(source, tmp_path)
+    image, target = converter._load_external_with_rawpy(source, tmp_path)
 
     assert calls == [{"half_size": True}]
+    assert image.size == (4, 4)
+    assert target == (2, 2)
+
+
+def test_converter_does_not_resize_external_image_twice(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """External decoders that pre-resize report their final target size."""
+    from microgallery.resize import ResizeSpec
+
+    converter = ImageConverter(resize=ResizeSpec.parse("25%"))
+    resized = Image.new("RGB", (10, 5), color=(20, 30, 40))
+    monkeypatch.setattr(
+        converter, "_load_external", lambda data, ext: (resized, (10, 5))
+    )
+
+    output = converter.convert(b"raw", ".cr3")
+
+    with Image.open(io.BytesIO(output)) as image:
+        assert image.size == (10, 5)
 
 
 def test_ingest_applies_exif_orientation(tmp_path: Path) -> None:
@@ -360,7 +380,9 @@ def test_converter_normalizes_external_orientation(
     oriented = Image.open(io.BytesIO(make_oriented_jpeg()))
     oriented.load()
     converter = ImageConverter()
-    monkeypatch.setattr(converter, "_load_external", lambda data, ext: oriented)
+    monkeypatch.setattr(
+        converter, "_load_external", lambda data, ext: (oriented, None)
+    )
 
     output = converter.convert(b"raw", ".cr3")
 
@@ -427,7 +449,7 @@ def test_ingest_dispatches_external_conversion(
     decoded = Image.new("RGB", (4, 3), color=(10, 20, 30))
     converter = ImageConverter()
     monkeypatch.setattr(
-        converter, "_load_external", lambda data, ext: decoded
+        converter, "_load_external", lambda data, ext: (decoded, None)
     )
     monkeypatch.setattr(
         "microgallery.ingest.ImageConverter", lambda quality, lossless=False, compression=4, resize=None, overwrite=False: converter

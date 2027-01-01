@@ -106,7 +106,7 @@ class ImageConverter:
         if ext in PDF_EXTENSIONS:
             image = self._load_pdf(data)
         elif ext in EXTERNAL_IMAGE_EXTENSIONS:
-            image = self._load_external(data, ext)
+            image, resized_target = self._load_external(data, ext)
         else:
             image, resized_target = self._load_standard(data, ext)
         image = self._normalize_orientation(image)
@@ -190,8 +190,10 @@ class ImageConverter:
                 raise ImageConversionError("PDF contains no pages")
             return pages[0]
 
-    def _load_external(self, data: bytes, extension: str) -> Image.Image:
-        """Decode RAW or HEIF data with rawpy, macOS sips, or ImageMagick."""
+    def _load_external(
+        self, data: bytes, extension: str
+    ) -> tuple[Image.Image, tuple[int, int] | None]:
+        """Decode RAW or HEIF data with an available external decoder."""
         with tempfile.TemporaryDirectory(prefix="microgallery-") as tmp:
             source = Path(tmp) / f"source{extension}"
             source.write_bytes(data)
@@ -216,7 +218,7 @@ class ImageConverter:
 
     def _load_external_with_rawpy(
         self, source: Path, _workdir: Path
-    ) -> Image.Image:
+    ) -> tuple[Image.Image, tuple[int, int] | None]:
         """Decode a RAW file using rawpy when installed."""
         try:
             import rawpy  # type: ignore[import-not-found]
@@ -228,12 +230,32 @@ class ImageConverter:
             and self.resize.percent <= 50
         )
         with rawpy.imread(str(source)) as raw:
-            if half_size:
-                return Image.fromarray(raw.postprocess(half_size=True))
-            return Image.fromarray(raw.postprocess())
+            if half_size and self.resize is not None:
+                image = Image.fromarray(raw.postprocess(half_size=True))
+                original_size = self._raw_original_size(raw, image.size)
+                return image, self.resize.target_size(original_size)
+            return Image.fromarray(raw.postprocess()), None
 
     @staticmethod
-    def _load_external_with_sips(source: Path, workdir: Path) -> Image.Image:
+    def _raw_original_size(
+        raw: object, decoded_size: tuple[int, int]
+    ) -> tuple[int, int]:
+        """Return full-resolution dimensions for a half-size rawpy image."""
+        sizes = getattr(raw, "sizes", None)
+        width = int(getattr(sizes, "iwidth", 0) or 0)
+        height = int(getattr(sizes, "iheight", 0) or 0)
+        if width > 0 and height > 0:
+            for candidate in ((width, height), (height, width)):
+                ceiled = ((candidate[0] + 1) // 2, (candidate[1] + 1) // 2)
+                floored = (candidate[0] // 2, candidate[1] // 2)
+                if decoded_size in (ceiled, floored):
+                    return candidate
+        return (decoded_size[0] * 2, decoded_size[1] * 2)
+
+    @staticmethod
+    def _load_external_with_sips(
+        source: Path, workdir: Path
+    ) -> tuple[Image.Image, tuple[int, int] | None]:
         """Decode a RAW or HEIF file with the macOS sips utility."""
         executable = shutil.which("sips")
         if executable is None:
@@ -242,11 +264,11 @@ class ImageConverter:
         ImageConverter._run_command(
             [executable, "-s", "format", "png", str(source), "--out", str(target)]
         )
-        return ImageConverter._open_generated_image(target)
+        return ImageConverter._open_generated_image(target), None
 
     def _load_external_with_imagemagick(
         self, source: Path, workdir: Path
-    ) -> Image.Image:
+    ) -> tuple[Image.Image, tuple[int, int] | None]:
         """Decode a RAW or HEIF file with ImageMagick."""
         executable = shutil.which("magick") or shutil.which("convert")
         if executable is None:
@@ -257,7 +279,10 @@ class ImageConverter:
             command.extend(["-resize", self.resize.imagemagick_geometry()])
         command.append(str(target))
         ImageConverter._run_command(command)
-        return ImageConverter._open_generated_image(target)
+        image = ImageConverter._open_generated_image(target)
+        if self.resize is not None:
+            return image, image.size
+        return image, None
 
     def _encode_webp(self, image: Image.Image) -> bytes:
         """Encode a decoded image as WebP bytes."""
