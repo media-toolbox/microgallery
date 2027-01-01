@@ -52,7 +52,7 @@ def cli() -> None:
 )
 @click.option(
     "--footer-text",
-    default="Made with gallery-maker.",
+    default="Made with microgallery.",
     show_default=True,
     help="Footer text displayed below the gallery.",
 )
