@@ -62,12 +62,12 @@ class ResizeSpec:
             if self.max_height is not None and height > self.max_height:
                 scale = min(scale, self.max_height / height)
             if scale >= 1.0:
-                return image.copy()
+                return image
             target = (
                 max(1, round(width * scale)),
                 max(1, round(height * scale)),
             )
 
         if target == (width, height):
-            return image.copy()
+            return image
         return image.resize(target, Image.Resampling.LANCZOS)

@@ -31,6 +31,14 @@ def test_resize_spec_preserves_proportions(
     assert resized.size == expected
 
 
+def test_resize_spec_returns_same_image_when_unchanged() -> None:
+    """No-op resize specifications avoid copying the image."""
+    image = Image.new("RGB", (200, 100))
+
+    assert ResizeSpec.parse("100%").apply(image) is image
+    assert ResizeSpec.parse("240x").apply(image) is image
+
+
 @pytest.mark.parametrize(
     "expression",
     ["", "0%", "x", "240", "240x0", "x0", "0x240", "abc", "12.5"],

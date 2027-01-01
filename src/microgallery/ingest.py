@@ -12,7 +12,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from PIL import Image, ImageOps
+from PIL import ExifTags, Image, ImageOps
 
 from .resize import ResizeSpec
 
@@ -118,7 +118,7 @@ class ImageConverter:
         try:
             with Image.open(io.BytesIO(data)) as image:
                 image.load()
-                return image.copy()
+                return image
         except Exception as exc:
             raise ImageConversionError(f"cannot decode image: {exc}") from exc
 
@@ -126,7 +126,11 @@ class ImageConverter:
     def _normalize_orientation(image: Image.Image) -> Image.Image:
         """Apply EXIF orientation so decoded pixels are upright."""
         try:
-            return ImageOps.exif_transpose(image).copy()
+            orientation = image.getexif().get(ExifTags.Base.Orientation, 1)
+            if orientation == 1:
+                return image
+            transposed = ImageOps.exif_transpose(image)
+            return transposed if transposed is not None else image
         except Exception as exc:
             raise ImageConversionError(
                 f"cannot normalize image orientation: {exc}"
@@ -253,7 +257,7 @@ class ImageConverter:
         try:
             with Image.open(path) as image:
                 image.load()
-                return image.copy()
+                return image
         except Exception as exc:
             raise RuntimeError(f"cannot open decoded image: {exc}") from exc
 
