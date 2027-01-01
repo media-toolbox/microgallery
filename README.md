@@ -42,31 +42,37 @@ implementation in `vedranaa/gallery_maker`.
 
 ### WebP compression
 
-WebP output is lossy by default. `--quality` (1-100, default 85) controls lossy
-image quality and compression effort in lossless mode. Lossless WebP files
-preserve full image fidelity but are usually larger.
+WebP output is lossy by default. `--lossy` selects lossy compression (VP8) and
+`--lossless` selects lossless compression (VP8L), which preserves every pixel
+but usually produces larger files.
+
+- `--quality` (1-100, default 85) sets lossy image quality. With `--lossless`
+  the image remains pixel-exact and this value tunes encoding effort.
+- `--compression` (0-6, default 4) sets WebP encoder effort for both lossy and
+  lossless output; higher values trade encoding time for smaller files.
 
 Balanced lossy output for a general photo gallery:
 
 ```sh
-uv run microgallery ingest --output webp/ --lossy --quality 85 \
+uv run microgallery ingest --output webp/ --lossy --quality 85 --compression 4 \
   "Beautiful pics-20270101T181829Z-1-*.zip"
 ```
 
-Smaller lossy files for faster sharing or limited storage; quality 60 trades
-some fine detail for a noticeably smaller gallery:
+Smaller lossy files for faster sharing or limited storage. Lower image quality
+and stronger compression effort reduce size, though fine detail is reduced and
+encoding takes slightly longer:
 
 ```sh
-uv run microgallery ingest --output webp/ --lossy --quality 60 \
+uv run microgallery ingest --output webp/ --lossy --quality 60 --compression 5 \
   "Beautiful pics-20270101T181829Z-1-*.zip"
 ```
 
-Lossless output for archival copies where every pixel must be preserved. Here
-`--quality 90` sets compression effort, not image quality: the image stays
-lossless, while a higher value spends more CPU time looking for smaller files:
+Lossless output for archival copies where every pixel must be preserved. In
+this mode `--quality` and `--compression` tune compression effort, with
+`--compression 6` spending the most CPU for the smallest lossless files:
 
 ```sh
-uv run microgallery ingest --output webp/ --lossless --quality 90 \
+uv run microgallery ingest --output webp/ --lossless --quality 90 --compression 6 \
   "Beautiful pics-20270101T181829Z-1-*.zip"
 ```
 
