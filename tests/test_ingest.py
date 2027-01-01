@@ -21,6 +21,16 @@ def make_image(image_format: str = "JPEG") -> bytes:
     return buffer.getvalue()
 
 
+def make_oriented_jpeg() -> bytes:
+    """Create a 40x20 JPEG that should display as 20x40 via EXIF orientation."""
+    image = Image.new("RGB", (40, 20), color=(120, 80, 40))
+    exif = Image.Exif()
+    exif[0x0112] = 6  # Rotate 90 degrees clockwise.
+    buffer = io.BytesIO()
+    image.save(buffer, format="JPEG", exif=exif)
+    return buffer.getvalue()
+
+
 def make_archive(path: Path, members: dict[str, bytes]) -> Path:
     """Write a ZIP archive with the given member names and bytes."""
     with zipfile.ZipFile(path, "w") as bundle:
@@ -110,6 +120,35 @@ def test_ingest_supports_lossless_webp(tmp_path: Path) -> None:
     assert result.exit_code == 0
     data = (output / "photo.webp").read_bytes()
     assert b"VP8L" in data
+
+
+def test_ingest_applies_exif_orientation(tmp_path: Path) -> None:
+    """EXIF-rotated images are stored upright in the WebP output."""
+    archive = make_archive(
+        tmp_path / "oriented.zip", {"rotated.jpg": make_oriented_jpeg()}
+    )
+    output = tmp_path / "webp"
+
+    result = CliRunner().invoke(cli, ["ingest", "-o", str(output), str(archive)])
+
+    assert result.exit_code == 0
+    with Image.open(output / "rotated.webp") as image:
+        assert image.size == (20, 40)
+
+
+def test_converter_normalizes_external_orientation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Decoded external images with EXIF orientation are also normalized."""
+    oriented = Image.open(io.BytesIO(make_oriented_jpeg()))
+    oriented.load()
+    converter = ImageConverter()
+    monkeypatch.setattr(converter, "_load_external", lambda data, ext: oriented)
+
+    output = converter.convert(b"raw", ".cr3")
+
+    with Image.open(io.BytesIO(output)) as image:
+        assert image.size == (20, 40)
 
 
 def test_ingest_logs_progress(tmp_path: Path) -> None:

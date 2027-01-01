@@ -16,3 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **License:** Switched the project license from MIT to AGPL-3.0-or-later.
+
+### Fixed
+
+- **Ingest:** Corrected image orientation for EXIF-rotated and externally decoded images.

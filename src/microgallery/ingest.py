@@ -99,18 +99,28 @@ class ImageConverter:
             image = self._load_external(data, ext)
         else:
             image = self._load_standard(data)
+        image = self._normalize_orientation(image)
         return self._encode_webp(image)
 
     @staticmethod
     def _load_standard(data: bytes) -> Image.Image:
-        """Decode a standard image and apply its EXIF orientation."""
+        """Decode a standard image."""
         try:
             with Image.open(io.BytesIO(data)) as image:
                 image.load()
-                normalized = ImageOps.exif_transpose(image)
-                return normalized.copy()
+                return image.copy()
         except Exception as exc:
             raise ImageConversionError(f"cannot decode image: {exc}") from exc
+
+    @staticmethod
+    def _normalize_orientation(image: Image.Image) -> Image.Image:
+        """Apply EXIF orientation so decoded pixels are upright."""
+        try:
+            return ImageOps.exif_transpose(image).copy()
+        except Exception as exc:
+            raise ImageConversionError(
+                f"cannot normalize image orientation: {exc}"
+            ) from exc
 
     def _load_pdf(self, data: bytes) -> Image.Image:
         """Decode the first page of a PDF file.
@@ -194,7 +204,9 @@ class ImageConverter:
         if executable is None:
             raise RuntimeError("ImageMagick is not available")
         target = workdir / "imagemagick.png"
-        ImageConverter._run_command([executable, str(source), str(target)])
+        ImageConverter._run_command(
+            [executable, str(source), "-auto-orient", str(target)]
+        )
         return ImageConverter._open_generated_image(target)
 
     def _encode_webp(self, image: Image.Image) -> bytes:
