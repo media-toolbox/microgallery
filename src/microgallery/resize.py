@@ -46,28 +46,39 @@ class ResizeSpec:
 
         raise ResizeError("expected PERCENT%, WIDTHx, xHEIGHT, or WIDTHxHEIGHT")
 
-    def apply(self, image: Image.Image) -> Image.Image:
-        """Return a proportionally resized copy of the image."""
-        width, height = image.size
+    def target_size(self, size: tuple[int, int]) -> tuple[int, int]:
+        """Return the target dimensions for the given original size."""
+        width, height = size
         if self.percent is not None:
             scale = self.percent / 100
-            target = (
-                max(1, round(width * scale)),
-                max(1, round(height * scale)),
-            )
-        else:
-            scale = 1.0
-            if self.max_width is not None and width > self.max_width:
-                scale = min(scale, self.max_width / width)
-            if self.max_height is not None and height > self.max_height:
-                scale = min(scale, self.max_height / height)
-            if scale >= 1.0:
-                return image
-            target = (
+            return (
                 max(1, round(width * scale)),
                 max(1, round(height * scale)),
             )
 
-        if target == (width, height):
+        scale = 1.0
+        if self.max_width is not None and width > self.max_width:
+            scale = min(scale, self.max_width / width)
+        if self.max_height is not None and height > self.max_height:
+            scale = min(scale, self.max_height / height)
+        if scale >= 1.0:
+            return size
+        return (
+            max(1, round(width * scale)),
+            max(1, round(height * scale)),
+        )
+
+    def apply(self, image: Image.Image) -> Image.Image:
+        """Return a proportionally resized copy of the image."""
+        target = self.target_size(image.size)
+        if target == image.size:
             return image
         return image.resize(target, Image.Resampling.LANCZOS)
+
+    def imagemagick_geometry(self) -> str:
+        """Return an ImageMagick -resize geometry for this specification."""
+        if self.percent is not None:
+            return f"{self.percent:g}%"
+        width = str(self.max_width) if self.max_width is not None else ""
+        height = str(self.max_height) if self.max_height is not None else ""
+        return f"{width}x{height}>"

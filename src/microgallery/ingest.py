@@ -102,26 +102,52 @@ class ImageConverter:
     def convert(self, data: bytes, extension: str) -> bytes:
         """Return WebP bytes for an image with the given extension."""
         ext = extension.lower()
+        resized_target: tuple[int, int] | None = None
         if ext in PDF_EXTENSIONS:
             image = self._load_pdf(data)
         elif ext in EXTERNAL_IMAGE_EXTENSIONS:
             image = self._load_external(data, ext)
         else:
-            image = self._load_standard(data)
+            image, resized_target = self._load_standard(data, ext)
         image = self._normalize_orientation(image)
         if self.resize is not None:
-            image = self.resize.apply(image)
+            if resized_target is not None:
+                if image.size != resized_target:
+                    image = image.resize(
+                        resized_target, Image.Resampling.LANCZOS
+                    )
+            else:
+                image = self.resize.apply(image)
         return self._encode_webp(image)
 
-    @staticmethod
-    def _load_standard(data: bytes) -> Image.Image:
-        """Decode a standard image."""
+    def _load_standard(
+        self, data: bytes, extension: str
+    ) -> tuple[Image.Image, tuple[int, int] | None]:
+        """Decode a standard image, drafting JPEGs when resizing."""
         try:
             with Image.open(io.BytesIO(data)) as image:
+                resized_target = self._draft_jpeg(image, extension)
                 image.load()
-                return image
+                return image, resized_target
         except Exception as exc:
             raise ImageConversionError(f"cannot decode image: {exc}") from exc
+
+    def _draft_jpeg(
+        self, image: Image.Image, extension: str
+    ) -> tuple[int, int] | None:
+        """Ask the JPEG decoder for a smaller decode when resizing."""
+        if self.resize is None or extension not in {".jpg", ".jpeg"}:
+            return None
+        orientation = image.getexif().get(ExifTags.Base.Orientation, 1)
+        width, height = image.size
+        swapped = orientation in {5, 6, 7, 8}
+        oriented_size = (height, width) if swapped else (width, height)
+        target = self.resize.target_size(oriented_size)
+        if target[0] >= oriented_size[0] and target[1] >= oriented_size[1]:
+            return None
+        draft_size = (target[1], target[0]) if swapped else target
+        image.draft("RGB", draft_size)
+        return target
 
     @staticmethod
     def _normalize_orientation(image: Image.Image) -> Image.Image:
@@ -188,14 +214,22 @@ class ImageConverter:
                 f"cannot decode {label} image ({'; '.join(errors)})"
             )
 
-    @staticmethod
-    def _load_external_with_rawpy(source: Path, _workdir: Path) -> Image.Image:
+    def _load_external_with_rawpy(
+        self, source: Path, _workdir: Path
+    ) -> Image.Image:
         """Decode a RAW file using rawpy when installed."""
         try:
             import rawpy  # type: ignore[import-not-found]
         except ImportError as exc:
             raise RuntimeError("rawpy is not installed") from exc
+        half_size = (
+            self.resize is not None
+            and self.resize.percent is not None
+            and self.resize.percent <= 50
+        )
         with rawpy.imread(str(source)) as raw:
+            if half_size:
+                return Image.fromarray(raw.postprocess(half_size=True))
             return Image.fromarray(raw.postprocess())
 
     @staticmethod
@@ -210,18 +244,19 @@ class ImageConverter:
         )
         return ImageConverter._open_generated_image(target)
 
-    @staticmethod
     def _load_external_with_imagemagick(
-        source: Path, workdir: Path
+        self, source: Path, workdir: Path
     ) -> Image.Image:
         """Decode a RAW or HEIF file with ImageMagick."""
         executable = shutil.which("magick") or shutil.which("convert")
         if executable is None:
             raise RuntimeError("ImageMagick is not available")
         target = workdir / "imagemagick.png"
-        ImageConverter._run_command(
-            [executable, str(source), "-auto-orient", str(target)]
-        )
+        command = [executable, str(source), "-auto-orient"]
+        if self.resize is not None:
+            command.extend(["-resize", self.resize.imagemagick_geometry()])
+        command.append(str(target))
+        ImageConverter._run_command(command)
         return ImageConverter._open_generated_image(target)
 
     def _encode_webp(self, image: Image.Image) -> bytes:

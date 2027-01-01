@@ -2,12 +2,13 @@
 
 import io
 import os
+import sys
 import zipfile
 from pathlib import Path
 
 import pytest
 from click.testing import CliRunner
-from PIL import Image
+from PIL import Image, JpegImagePlugin
 
 from microgallery.cli import cli
 from microgallery.ingest import ImageConverter
@@ -252,6 +253,75 @@ def test_ingest_rejects_invalid_resize(tmp_path: Path) -> None:
     assert "percentage must be greater than zero" in result.output
 
 
+def test_ingest_uses_jpeg_draft_when_resizing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """JPEG decoding requests a reduced draft size before resizing."""
+    archive = make_archive(
+        tmp_path / "draft.zip", {"photo.jpg": make_sized_jpeg(400, 200)}
+    )
+    output = tmp_path / "webp"
+    drafts: list[tuple[str, tuple[int, int]]] = []
+    original_draft = JpegImagePlugin.JpegImageFile.draft
+
+    def recording_draft(
+        self: JpegImagePlugin.JpegImageFile,
+        mode: str,
+        size: tuple[int, int],
+    ) -> None:
+        drafts.append((mode, size))
+        original_draft(self, mode, size)
+
+    monkeypatch.setattr(JpegImagePlugin.JpegImageFile, "draft", recording_draft)
+    result = CliRunner().invoke(
+        cli,
+        ["ingest", "--resize", "25%", "-o", str(output), str(archive)],
+    )
+
+    assert result.exit_code == 0
+    assert drafts == [("RGB", (100, 50))]
+    with Image.open(output / "draft-photo.webp") as image:
+        assert image.size == (100, 50)
+
+
+def test_converter_uses_half_size_for_small_percentage(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """rawpy half-size decoding is requested for targets at or below 50%."""
+    from microgallery.resize import ResizeSpec
+
+    calls: list[dict[str, object]] = []
+
+    class FakeRaw:
+        def __enter__(self) -> "FakeRaw":
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+        def postprocess(self, **kwargs: object) -> object:
+            calls.append(kwargs)
+            return object()
+
+    fake_rawpy = type(
+        "rawpy_stub",
+        (),
+        {"imread": staticmethod(lambda path: FakeRaw())},
+    )
+    monkeypatch.setitem(sys.modules, "rawpy", fake_rawpy)
+    monkeypatch.setattr(
+        "microgallery.ingest.Image.fromarray",
+        lambda array: Image.new("RGB", (4, 4)),
+    )
+    converter = ImageConverter(resize=ResizeSpec.parse("25%"))
+    source = tmp_path / "source.cr3"
+    source.write_bytes(b"raw")
+
+    converter._load_external_with_rawpy(source, tmp_path)
+
+    assert calls == [{"half_size": True}]
+
+
 def test_ingest_applies_exif_orientation(tmp_path: Path) -> None:
     """EXIF-rotated images are stored upright in the WebP output."""
     archive = make_archive(
@@ -264,6 +334,23 @@ def test_ingest_applies_exif_orientation(tmp_path: Path) -> None:
     assert result.exit_code == 0
     with Image.open(output / "oriented-rotated.webp") as image:
         assert image.size == (20, 40)
+
+
+def test_ingest_resizes_exif_oriented_jpeg(tmp_path: Path) -> None:
+    """Resize limits apply to the upright dimensions of rotated JPEGs."""
+    archive = make_archive(
+        tmp_path / "oriented-resize.zip",
+        {"rotated.jpg": make_oriented_jpeg()},
+    )
+    output = tmp_path / "webp"
+
+    result = CliRunner().invoke(
+        cli, ["ingest", "--resize", "50%", "-o", str(output), str(archive)]
+    )
+
+    assert result.exit_code == 0
+    with Image.open(output / "oriented-resize-rotated.webp") as image:
+        assert image.size == (10, 20)
 
 
 def test_converter_normalizes_external_orientation(

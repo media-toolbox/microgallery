@@ -31,6 +31,22 @@ def test_resize_spec_preserves_proportions(
     assert resized.size == expected
 
 
+@pytest.mark.parametrize(
+    ("expression", "expected"),
+    [
+        ("25%", "25%"),
+        ("240x", "240x>"),
+        ("x480", "x480>"),
+        ("240x480", "240x480>"),
+    ],
+)
+def test_resize_spec_builds_imagemagick_geometry(
+    expression: str, expected: str
+) -> None:
+    """Resize specifications translate to ImageMagick resize geometry."""
+    assert ResizeSpec.parse(expression).imagemagick_geometry() == expected
+
+
 def test_resize_spec_returns_same_image_when_unchanged() -> None:
     """No-op resize specifications avoid copying the image."""
     image = Image.new("RGB", (200, 100))
