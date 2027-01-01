@@ -1,0 +1,66 @@
+"""Tests for HTML gallery generation."""
+
+from pathlib import Path
+
+from click.testing import CliRunner
+from PIL import Image
+
+from microgallery.cli import cli
+
+
+def make_webp(path: Path) -> None:
+    """Write a small WebP image."""
+    Image.new("RGB", (10, 8), color=(40, 80, 120)).save(path, format="WEBP")
+
+
+def test_index_generates_html_for_webp_folder(tmp_path: Path) -> None:
+    """The index subcommand creates index.html inside the photo folder."""
+    make_webp(tmp_path / "photo-a.webp")
+    make_webp(tmp_path / "photo-b.webp")
+
+    result = CliRunner().invoke(cli, ["index", str(tmp_path)])
+
+    assert result.exit_code == 0
+    target = tmp_path / "index.html"
+    assert target.is_file()
+    html = target.read_text()
+    assert "<!DOCTYPE html>" in html
+    assert 'src="photo-a.webp"' in html
+    assert 'src="photo-b.webp"' in html
+
+
+def test_index_applies_custom_settings(tmp_path: Path) -> None:
+    """Gallery options are passed through to gallery-maker."""
+    make_webp(tmp_path / "photo.webp")
+
+    result = CliRunner().invoke(
+        cli,
+        [
+            "index",
+            "--filename",
+            "gallery.html",
+            "--columns",
+            "2",
+            "--no-clickable",
+            "--window-title",
+            "Summer",
+            "--gallery-title",
+            "Holiday photos",
+            str(tmp_path),
+        ],
+    )
+
+    assert result.exit_code == 0
+    html = (tmp_path / "gallery.html").read_text()
+    assert "<title>Summer</title>" in html
+    assert "Holiday photos" in html
+    assert "w3-half" in html
+    assert "modal01" not in html
+
+
+def test_index_rejects_empty_folder(tmp_path: Path) -> None:
+    """A folder without supported images produces a clear error."""
+    result = CliRunner().invoke(cli, ["index", str(tmp_path)])
+
+    assert result.exit_code != 0
+    assert "no supported images found" in result.output

@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **CLI:** Added the `microgallery` project backbone with a `click` command group and console entrypoint.
+- **Index:** Added the `index` subcommand for generating an `index.html` gallery with `gallery-maker`.
 
 ### Changed
 

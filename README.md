@@ -13,6 +13,7 @@ archives into a static photo gallery:
   converts them to WebP, and collects them in a single folder.
 - An `index` subcommand that runs `gallery-maker` to generate an `index.html`
   gallery from the WebP folder.
+  See [docs/index.md](docs/index.md) for usage instructions.
 - A fork of `gallery-maker` that adds WebP support, proposed upstream as well.
 
 ## License

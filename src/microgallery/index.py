@@ -1,0 +1,60 @@
+"""Generate an HTML gallery index from a folder of images."""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+import galmak
+
+SUPPORTED_EXTENSIONS = frozenset({".gif", ".jpeg", ".jpg", ".png", ".webp"})
+
+
+class GalleryBuildError(Exception):
+    """Raised when a gallery cannot be generated."""
+
+
+@dataclass(frozen=True)
+class GallerySettings:
+    """Options passed to gallery-maker."""
+
+    filename: str = "index.html"
+    columns: int = 4
+    clickable: bool = True
+    window_title: str = "Gallery"
+    gallery_title: str = "MY GALLERY"
+    footer_text: str = "Made with gallery-maker."
+
+
+def build_gallery(folder: Path, settings: GallerySettings | None = None) -> Path:
+    """Generate an HTML gallery for images in a folder and return its path."""
+    options = settings or GallerySettings()
+    photos_folder = folder.resolve()
+    if not photos_folder.is_dir():
+        raise GalleryBuildError(f"photo folder does not exist: {folder}")
+    if not _contains_image(photos_folder):
+        raise GalleryBuildError(f"no supported images found in {folder}")
+
+    # A trailing separator makes gallery-maker write the HTML into this folder.
+    galmak.make_gallery(
+        f"{photos_folder}{os.sep}",
+        nr_columns=options.columns,
+        clickable=options.clickable,
+        filename=options.filename,
+        window_title=options.window_title,
+        gallery_title=options.gallery_title,
+        footer_text=options.footer_text,
+    )
+    target = photos_folder / options.filename
+    if not target.is_file():
+        raise GalleryBuildError(f"gallery-maker did not create {target}")
+    return target
+
+
+def _contains_image(folder: Path) -> bool:
+    """Return whether a folder directly contains a supported image."""
+    return any(
+        entry.is_file() and entry.suffix.lower() in SUPPORTED_EXTENSIONS
+        for entry in folder.iterdir()
+    )

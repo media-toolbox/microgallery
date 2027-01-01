@@ -12,6 +12,7 @@ license = { text = "AGPL-3.0-or-later" }
 authors = [{ name = "media-toolbox contributors" }]
 dependencies = [
   "click>=8.1",
+  "gallery-maker",
 ]
 
 [project.scripts]
@@ -23,7 +24,11 @@ packages = ["src/microgallery"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 
+[tool.uv.sources]
+gallery-maker = { git = "https://github.com/media-toolbox/gallery-maker.git", rev = "587715b38bb729d73c249563f17865449c2d3ec2" }
+
 [dependency-groups]
 dev = [
+  "pillow>=11",
   "pytest>=8",
 ]
