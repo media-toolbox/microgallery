@@ -9,3 +9,5 @@
 .coverage*
 coverage.xml
 .DS_Store
+
+uv.lock
