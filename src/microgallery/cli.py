@@ -1,5 +1,7 @@
 """Command-line interface for microgallery."""
 
+from __future__ import annotations
+
 import glob
 import logging
 import os
@@ -11,6 +13,7 @@ import click
 
 from . import __version__
 from .ingest import ArchiveIngestor, IngestError
+from .resize import ResizeError, ResizeSpec
 
 
 @click.group()
@@ -105,14 +108,29 @@ def _expand_archive_patterns(patterns: tuple[Path, ...]) -> tuple[Path, ...]:
     show_default=True,
     help="WebP compression effort (0=fastest, 6=slowest/best); applies to both modes.",
 )
+@click.option(
+    "--resize",
+    "resize_expression",
+    metavar="SPEC",
+    help="Resize preserving proportions: 25%, 240x, x480, or 240x480.",
+)
 def ingest(
     archives: tuple[Path, ...],
     output_dir: Path,
     quality: int,
     lossless: bool,
     compression: int,
+    resize_expression: str | None,
 ) -> None:
     """Extract images from ZIP archives and convert them to WebP."""
+    try:
+        resize = (
+            ResizeSpec.parse(resize_expression)
+            if resize_expression is not None
+            else None
+        )
+    except ResizeError as exc:
+        raise click.BadParameter(str(exc), param_hint="'--resize'") from exc
     try:
         expanded = _expand_archive_patterns(archives)
         with _log_progress():
@@ -121,6 +139,7 @@ def ingest(
                 quality=quality,
                 lossless=lossless,
                 compression=compression,
+                resize=resize,
             ).ingest(expanded)
     except (IngestError, OSError) as exc:
         raise click.ClickException(str(exc)) from exc

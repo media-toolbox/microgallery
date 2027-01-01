@@ -21,6 +21,14 @@ def make_image(image_format: str = "JPEG") -> bytes:
     return buffer.getvalue()
 
 
+def make_sized_jpeg(width: int, height: int) -> bytes:
+    """Create a JPEG with the requested dimensions."""
+    image = Image.new("RGB", (width, height), color=(40, 80, 120))
+    buffer = io.BytesIO()
+    image.save(buffer, format="JPEG")
+    return buffer.getvalue()
+
+
 def make_oriented_jpeg() -> bytes:
     """Create a 40x20 JPEG that should display as 20x40 via EXIF orientation."""
     image = Image.new("RGB", (40, 20), color=(120, 80, 40))
@@ -122,6 +130,47 @@ def test_ingest_supports_lossless_webp(tmp_path: Path) -> None:
     assert b"VP8L" in data
 
 
+@pytest.mark.parametrize(
+    ("expression", "expected"),
+    [
+        ("25%", (10, 5)),
+        ("20x", (20, 10)),
+        ("x10", (20, 10)),
+        ("30x10", (20, 10)),
+    ],
+)
+def test_ingest_resize_option(
+    tmp_path: Path, expression: str, expected: tuple[int, int]
+) -> None:
+    """The --resize option resizes output images proportionally."""
+    archive = make_archive(
+        tmp_path / "resize.zip", {"photo.jpg": make_sized_jpeg(40, 20)}
+    )
+    output = tmp_path / "webp"
+
+    result = CliRunner().invoke(
+        cli,
+        ["ingest", "--resize", expression, "-o", str(output), str(archive)],
+    )
+
+    assert result.exit_code == 0
+    with Image.open(output / "photo.webp") as image:
+        assert image.size == expected
+
+
+def test_ingest_rejects_invalid_resize(tmp_path: Path) -> None:
+    """An invalid --resize expression produces a parameter error."""
+    archive = make_archive(tmp_path / "resize.zip", {"photo.jpg": make_image()})
+
+    result = CliRunner().invoke(
+        cli,
+        ["ingest", "--resize", "0%", "-o", str(tmp_path / "webp"), str(archive)],
+    )
+
+    assert result.exit_code != 0
+    assert "percentage must be greater than zero" in result.output
+
+
 def test_ingest_applies_exif_orientation(tmp_path: Path) -> None:
     """EXIF-rotated images are stored upright in the WebP output."""
     archive = make_archive(
@@ -191,7 +240,7 @@ def test_ingest_dispatches_pdf_conversion(
     converter = ImageConverter()
     monkeypatch.setattr(converter, "_load_pdf", lambda data: decoded)
     monkeypatch.setattr(
-        "microgallery.ingest.ImageConverter", lambda quality, lossless=False, compression=4: converter
+        "microgallery.ingest.ImageConverter", lambda quality, lossless=False, compression=4, resize=None: converter
     )
     archive = make_archive(tmp_path / "document.zip", {"notes.PDF": b"%PDF-1.7"})
     output = tmp_path / "webp"
@@ -213,7 +262,7 @@ def test_ingest_dispatches_external_conversion(
         converter, "_load_external", lambda data, ext: decoded
     )
     monkeypatch.setattr(
-        "microgallery.ingest.ImageConverter", lambda quality, lossless=False, compression=4: converter
+        "microgallery.ingest.ImageConverter", lambda quality, lossless=False, compression=4, resize=None: converter
     )
     archive = make_archive(tmp_path / "raw.zip", {f"IMG_0003.{extension}": b"raw data"})
     output = tmp_path / "webp"
@@ -239,7 +288,7 @@ def test_ingest_reports_conversion_failures(
             "FailingConverter",
             (),
             {
-                "__init__": lambda self, quality=85, lossless=False, compression=4: None,
+                "__init__": lambda self, quality=85, lossless=False, compression=4, resize=None: None,
                 "convert": lambda self, data, extension: fail(data),
             },
         ),

@@ -14,6 +14,8 @@ from pathlib import Path
 
 from PIL import Image, ImageOps
 
+from .resize import ResizeSpec
+
 logger = logging.getLogger(__name__)
 
 STANDARD_IMAGE_EXTENSIONS = frozenset(
@@ -84,11 +86,16 @@ class ImageConverter:
     """Convert supported image data to WebP."""
 
     def __init__(
-        self, quality: int = 85, lossless: bool = False, compression: int = 4
+        self,
+        quality: int = 85,
+        lossless: bool = False,
+        compression: int = 4,
+        resize: ResizeSpec | None = None,
     ) -> None:
         self.quality = quality
         self.lossless = lossless
         self.compression = compression
+        self.resize = resize
 
     def convert(self, data: bytes, extension: str) -> bytes:
         """Return WebP bytes for an image with the given extension."""
@@ -100,6 +107,8 @@ class ImageConverter:
         else:
             image = self._load_standard(data)
         image = self._normalize_orientation(image)
+        if self.resize is not None:
+            image = self.resize.apply(image)
         return self._encode_webp(image)
 
     @staticmethod
@@ -257,10 +266,14 @@ class ArchiveIngestor:
         quality: int = 85,
         lossless: bool = False,
         compression: int = 4,
+        resize: ResizeSpec | None = None,
     ) -> None:
         self.output_dir = output_dir
         self.converter = ImageConverter(
-            quality=quality, lossless=lossless, compression=compression
+            quality=quality,
+            lossless=lossless,
+            compression=compression,
+            resize=resize,
         )
 
     def ingest(self, archives: Sequence[Path]) -> IngestReport:
@@ -355,6 +368,7 @@ def ingest_archives(
     quality: int = 85,
     lossless: bool = False,
     compression: int = 4,
+    resize: ResizeSpec | None = None,
 ) -> IngestReport:
     """Extract images from ZIP archives and convert them to WebP."""
     return ArchiveIngestor(
@@ -362,4 +376,5 @@ def ingest_archives(
         quality=quality,
         lossless=lossless,
         compression=compression,
+        resize=resize,
     ).ingest(archives)
