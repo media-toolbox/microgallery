@@ -320,6 +320,12 @@ class ImageConverter:
         if executable is None:
             raise RuntimeError("ImageMagick is not available")
         target = workdir / "imagemagick.png"
+        original_size: tuple[int, int] | None = None
+        if self.resize is not None:
+            try:
+                original_size = self._imagemagick_dimensions(executable, source)
+            except RuntimeError:
+                original_size = None
         command = [executable, str(source), "-auto-orient"]
         if self.resize is not None:
             command.extend(["-resize", self.resize.imagemagick_geometry()])
@@ -327,8 +333,33 @@ class ImageConverter:
         ImageConverter._run_command(command)
         image = ImageConverter._open_generated_image(target)
         if self.resize is not None:
+            if original_size is not None:
+                return image, self.resize.target_size(original_size)
             return image, image.size
         return image, None
+
+    @staticmethod
+    def _imagemagick_dimensions(
+        executable: str, source: Path
+    ) -> tuple[int, int] | None:
+        """Read auto-oriented dimensions with ImageMagick."""
+        output = ImageConverter._run_command(
+            [
+                executable,
+                str(source),
+                "-auto-orient",
+                "-format",
+                "%w %h",
+                "info:",
+            ]
+        )
+        parts = output.strip().split()
+        if len(parts) >= 2:
+            try:
+                return (int(parts[0]), int(parts[1]))
+            except ValueError:
+                return None
+        return None
 
     def _encode_webp(self, image: Image.Image) -> bytes:
         """Encode a decoded image as WebP bytes."""
