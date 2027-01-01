@@ -58,6 +58,21 @@ def test_ingest_converts_images_from_archives(tmp_path: Path) -> None:
     with Image.open(output / "IMG_0001.webp") as image:
         assert image.format == "WEBP"
         assert image.size == (8, 6)
+    assert b"VP8 " in (output / "IMG_0001.webp").read_bytes()
+
+
+def test_ingest_supports_lossless_webp(tmp_path: Path) -> None:
+    """The --lossless flag encodes WebP files with lossless compression."""
+    archive = make_archive(tmp_path / "lossless.zip", {"photo.jpg": make_image()})
+    output = tmp_path / "webp"
+
+    result = CliRunner().invoke(
+        cli, ["ingest", "--lossless", "-o", str(output), str(archive)]
+    )
+
+    assert result.exit_code == 0
+    data = (output / "photo.webp").read_bytes()
+    assert b"VP8L" in data
 
 
 def test_ingest_logs_progress(tmp_path: Path) -> None:
@@ -100,7 +115,7 @@ def test_ingest_dispatches_pdf_conversion(
     converter = ImageConverter()
     monkeypatch.setattr(converter, "_load_pdf", lambda data: decoded)
     monkeypatch.setattr(
-        "microgallery.ingest.ImageConverter", lambda quality: converter
+        "microgallery.ingest.ImageConverter", lambda quality, lossless=False: converter
     )
     archive = make_archive(tmp_path / "document.zip", {"notes.PDF": b"%PDF-1.7"})
     output = tmp_path / "webp"
@@ -122,7 +137,7 @@ def test_ingest_dispatches_external_conversion(
         converter, "_load_external", lambda data, ext: decoded
     )
     monkeypatch.setattr(
-        "microgallery.ingest.ImageConverter", lambda quality: converter
+        "microgallery.ingest.ImageConverter", lambda quality, lossless=False: converter
     )
     archive = make_archive(tmp_path / "raw.zip", {f"IMG_0003.{extension}": b"raw data"})
     output = tmp_path / "webp"
@@ -148,7 +163,7 @@ def test_ingest_reports_conversion_failures(
             "FailingConverter",
             (),
             {
-                "__init__": lambda self, quality=85: None,
+                "__init__": lambda self, quality=85, lossless=False: None,
                 "convert": lambda self, data, extension: fail(data),
             },
         ),

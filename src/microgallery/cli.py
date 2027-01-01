@@ -79,16 +79,27 @@ def _expand_archive_patterns(patterns: tuple[Path, ...]) -> tuple[Path, ...]:
     type=click.IntRange(1, 100),
     default=85,
     show_default=True,
-    help="WebP encoding quality.",
+    help="WebP quality (1-100); compression effort with --lossless.",
+)
+@click.option(
+    "--lossless/--lossy",
+    default=False,
+    show_default=True,
+    help="Encode lossless WebP images instead of lossy images.",
 )
 def ingest(
-    archives: tuple[Path, ...], output_dir: Path, quality: int
+    archives: tuple[Path, ...],
+    output_dir: Path,
+    quality: int,
+    lossless: bool,
 ) -> None:
     """Extract images from ZIP archives and convert them to WebP."""
     try:
         expanded = _expand_archive_patterns(archives)
         with _log_progress():
-            report = ArchiveIngestor(output_dir, quality=quality).ingest(expanded)
+            report = ArchiveIngestor(
+                output_dir, quality=quality, lossless=lossless
+            ).ingest(expanded)
     except (IngestError, OSError) as exc:
         raise click.ClickException(str(exc)) from exc
 

@@ -83,8 +83,9 @@ class IngestReport:
 class ImageConverter:
     """Convert supported image data to WebP."""
 
-    def __init__(self, quality: int = 85) -> None:
+    def __init__(self, quality: int = 85, lossless: bool = False) -> None:
         self.quality = quality
+        self.lossless = lossless
 
     def convert(self, data: bytes, extension: str) -> bytes:
         """Return WebP bytes for an image with the given extension."""
@@ -199,7 +200,12 @@ class ImageConverter:
             image = image.convert("RGB")
         buffer = io.BytesIO()
         try:
-            image.save(buffer, format="WEBP", quality=self.quality)
+            image.save(
+                buffer,
+                format="WEBP",
+                quality=self.quality,
+                lossless=self.lossless,
+            )
         except Exception as exc:
             raise ImageConversionError(f"cannot encode WebP image: {exc}") from exc
         return buffer.getvalue()
@@ -229,9 +235,11 @@ class ImageConverter:
 class ArchiveIngestor:
     """Extract images from ZIP archives and convert them to WebP."""
 
-    def __init__(self, output_dir: Path, quality: int = 85) -> None:
+    def __init__(
+        self, output_dir: Path, quality: int = 85, lossless: bool = False
+    ) -> None:
         self.output_dir = output_dir
-        self.converter = ImageConverter(quality=quality)
+        self.converter = ImageConverter(quality=quality, lossless=lossless)
 
     def ingest(self, archives: Sequence[Path]) -> IngestReport:
         """Ingest all images from the given ZIP archives."""
@@ -320,7 +328,12 @@ class ArchiveIngestor:
 
 
 def ingest_archives(
-    archives: Sequence[Path], output_dir: Path, quality: int = 85
+    archives: Sequence[Path],
+    output_dir: Path,
+    quality: int = 85,
+    lossless: bool = False,
 ) -> IngestReport:
     """Extract images from ZIP archives and convert them to WebP."""
-    return ArchiveIngestor(output_dir, quality=quality).ingest(archives)
+    return ArchiveIngestor(
+        output_dir, quality=quality, lossless=lossless
+    ).ingest(archives)
