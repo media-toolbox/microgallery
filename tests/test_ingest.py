@@ -229,6 +229,32 @@ def test_ingest_expands_archive_wildcards(tmp_path: Path) -> None:
     assert names == ["first.webp", "second.webp"]
 
 
+def test_ingest_expands_home_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Archive patterns can start with ~ to refer to the user's home folder."""
+    home = tmp_path / "home"
+    downloads = home / "Downloads"
+    downloads.mkdir(parents=True)
+    make_archive(downloads / "pics-1-001.zip", {"photo.jpg": make_image()})
+    output = tmp_path / "webp"
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+
+    result = CliRunner().invoke(
+        cli,
+        [
+            "ingest",
+            "-o",
+            str(output),
+            "~/Downloads/pics-1-*.zip",
+        ],
+    )
+
+    assert result.exit_code == 0
+    assert [path.name for path in output.iterdir()] == ["photo.webp"]
+
+
 def test_ingest_rejects_unmatched_archive_pattern(tmp_path: Path) -> None:
     """An archive pattern without matches produces a clear error."""
     result = CliRunner().invoke(

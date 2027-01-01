@@ -42,8 +42,10 @@ def _expand_archive_patterns(patterns: tuple[Path, ...]) -> tuple[Path, ...]:
     archives: list[Path] = []
     seen: set[Path] = set()
     for pattern in patterns:
+        # expanduser() resolves ~ via HOME on POSIX and USERPROFILE on Windows.
+        expanded = str(pattern.expanduser())
         matches = sorted(
-            Path(match) for match in glob.glob(str(pattern), recursive=True)
+            Path(match) for match in glob.glob(expanded, recursive=True)
         )
         files = [match for match in matches if match.is_file()]
         if not files:
