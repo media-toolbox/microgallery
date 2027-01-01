@@ -2,6 +2,7 @@
 
 import io
 import os
+import stat
 import sys
 import zipfile
 from pathlib import Path
@@ -142,6 +143,42 @@ def test_ingest_cleans_up_failed_atomic_write(
     assert result.exit_code != 0
     assert existing.read_bytes() == b"existing"
     assert list(output.iterdir()) == [existing]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX file modes")
+def test_ingest_preserves_existing_file_permissions(tmp_path: Path) -> None:
+    """Overwriting an existing output preserves its file mode."""
+    archive = make_archive(tmp_path / "mode.zip", {"photo.jpg": make_image()})
+    output = tmp_path / "webp"
+    output.mkdir()
+    existing = output / "mode-photo.webp"
+    existing.write_bytes(b"existing")
+    existing.chmod(0o640)
+
+    result = CliRunner().invoke(
+        cli, ["ingest", "--overwrite", "-o", str(output), str(archive)]
+    )
+
+    assert result.exit_code == 0
+    assert stat.S_IMODE(existing.stat().st_mode) == 0o640
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX file modes")
+def test_ingest_new_file_respects_umask(tmp_path: Path) -> None:
+    """New output files use the process umask instead of mode 0600."""
+    archive = make_archive(tmp_path / "mode.zip", {"photo.jpg": make_image()})
+    output = tmp_path / "webp"
+    previous_umask = os.umask(0o027)
+    try:
+        result = CliRunner().invoke(
+            cli, ["ingest", "-o", str(output), str(archive)]
+        )
+    finally:
+        os.umask(previous_umask)
+
+    assert result.exit_code == 0
+    mode = stat.S_IMODE((output / "mode-photo.webp").stat().st_mode)
+    assert mode == 0o640
 
 
 def test_ingest_resolves_duplicate_members_within_archive(tmp_path: Path) -> None:

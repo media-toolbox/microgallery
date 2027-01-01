@@ -472,10 +472,21 @@ class ArchiveIngestor:
         try:
             with os.fdopen(fd, "wb") as handle:
                 handle.write(content)
+            os.chmod(temporary, ArchiveIngestor._target_mode(target))
             os.replace(temporary, target)
         except Exception:
             temporary.unlink(missing_ok=True)
             raise
+
+    @staticmethod
+    def _target_mode(target: Path) -> int:
+        """Return the existing target mode or the default umask-based mode."""
+        try:
+            return target.stat().st_mode & 0o777
+        except FileNotFoundError:
+            current_umask = os.umask(0)
+            os.umask(current_umask)
+            return 0o666 & ~current_umask
 
     @staticmethod
     def _is_candidate(member: zipfile.ZipInfo) -> bool:
