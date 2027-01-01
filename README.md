@@ -28,7 +28,8 @@ uv run microgallery ingest --output webp/ \
 ```
 
 Quoted wildcard patterns are expanded by the `ingest` command, so they work
-the same way on Linux, macOS, and Windows.
+the same way on Linux, macOS, and Windows. A leading `~` also expands to the
+user's home directory, using `HOME` on Unix and `USERPROFILE` on Windows.
 
 The `ingest` command reads common image formats (JPEG, PNG, TIFF, WebP, BMP,
 GIF), PDF files, camera RAW formats (CR2, CR3, NEF, ARW, DNG, RAF, ORF, RW2,
