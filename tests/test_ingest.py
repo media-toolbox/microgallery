@@ -60,6 +60,20 @@ def test_ingest_converts_images_from_archives(tmp_path: Path) -> None:
         assert image.size == (8, 6)
 
 
+def test_ingest_logs_progress(tmp_path: Path) -> None:
+    """The CLI reports archive and conversion progress."""
+    archive = make_archive(tmp_path / "log.zip", {"photo.jpg": make_image()})
+    output = tmp_path / "webp"
+
+    result = CliRunner().invoke(cli, ["ingest", "-o", str(output), str(archive)])
+
+    assert result.exit_code == 0
+    assert f"Reading archive {archive}" in result.output
+    assert "Converting" in result.output
+    assert "Wrote" in result.output
+    assert "Processed 1 archive(s): 1 converted, 0 failed." in result.output
+
+
 def test_ingest_converts_additional_standard_formats(tmp_path: Path) -> None:
     """PNG and TIFF archive members are converted as well."""
     archive = make_archive(
@@ -125,6 +139,7 @@ def test_ingest_reports_conversion_failures(
     result = CliRunner().invoke(cli, ["ingest", "-o", str(output), str(archive)])
 
     assert result.exit_code != 0
+    assert "Failed to convert" in result.output
     assert "unsupported raw image" in result.output
     assert list(output.iterdir()) == []
 

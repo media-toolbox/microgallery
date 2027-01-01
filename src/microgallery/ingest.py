@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import logging
 import shutil
 import subprocess
 import tempfile
@@ -12,6 +13,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from PIL import Image, ImageOps
+
+logger = logging.getLogger(__name__)
 
 STANDARD_IMAGE_EXTENSIONS = frozenset(
     {".bmp", ".gif", ".jpeg", ".jpg", ".png", ".tif", ".tiff", ".webp"}
@@ -180,14 +183,17 @@ def ingest_archives(
     used_stems: set[str] = set()
 
     for archive in archives:
+        logger.info("Reading archive %s", archive)
         try:
             with zipfile.ZipFile(archive) as bundle:
                 members = sorted(bundle.infolist(), key=lambda item: item.filename)
                 for member in members:
                     if not _is_candidate(member):
+                        logger.debug("Skipping archive member %s:%s", archive, member.filename)
                         continue
                     source = f"{archive}:{member.filename}"
                     try:
+                        logger.info("Converting %s", source)
                         data = bundle.read(member)
                         content = converter.convert(
                             data, Path(member.filename).suffix.lower()
@@ -196,10 +202,19 @@ def ingest_archives(
                         target = output_dir / f"{stem}.webp"
                         target.write_bytes(content)
                         report.converted.append(target)
+                        logger.info("Wrote %s", target)
                     except Exception as exc:
+                        logger.warning("Failed to convert %s: %s", source, exc)
                         report.failures.append(IngestFailure(source, str(exc)))
         except (OSError, zipfile.BadZipFile) as exc:
+            logger.error("Cannot read archive %s: %s", archive, exc)
             raise IngestError(f"cannot read archive {archive}: {exc}") from exc
+    logger.info(
+        "Processed %d archive(s): %d converted, %d failed.",
+        len(archives),
+        len(report.converted),
+        len(report.failures),
+    )
     return report
 
 

@@ -1,5 +1,8 @@
 """Command-line interface for microgallery."""
 
+import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 import click
@@ -12,6 +15,25 @@ from .ingest import IngestError, ingest_archives
 @click.version_option(__version__, prog_name="microgallery")
 def cli() -> None:
     """Create a compact WebP photo gallery."""
+
+
+@contextmanager
+def _log_progress() -> Iterator[None]:
+    """Temporarily emit microgallery INFO logs to stderr."""
+    logger = logging.getLogger("microgallery")
+    handler = logging.StreamHandler()
+    handler.setFormatter(logging.Formatter("%(message)s"))
+    previous_level = logger.level
+    previous_propagate = logger.propagate
+    logger.addHandler(handler)
+    logger.setLevel(logging.INFO)
+    logger.propagate = False
+    try:
+        yield
+    finally:
+        logger.removeHandler(handler)
+        logger.setLevel(previous_level)
+        logger.propagate = previous_propagate
 
 
 @cli.command()
@@ -37,19 +59,19 @@ def cli() -> None:
     show_default=True,
     help="WebP encoding quality.",
 )
-def ingest(archives: tuple[Path, ...], output_dir: Path, quality: int) -> None:
-    """Extract JPG and CR3 images from ZIP archives and convert them to WebP."""
+def ingest(
+    archives: tuple[Path, ...], output_dir: Path, quality: int
+) -> None:
+    """Extract images from ZIP archives and convert them to WebP."""
     try:
-        report = ingest_archives(archives, output_dir, quality=quality)
+        with _log_progress():
+            report = ingest_archives(archives, output_dir, quality=quality)
     except (IngestError, OSError) as exc:
         raise click.ClickException(str(exc)) from exc
 
-    for failure in report.failures:
-        click.echo(f"warning: {failure.source}: {failure.reason}", err=True)
-
     click.echo(f"Converted {len(report.converted)} image(s) to {output_dir}.")
     if not report.converted and not report.failures:
-        click.echo("No JPG or CR3 images found.")
+        click.echo("No supported images found.")
     if report.failures:
         raise click.ClickException(
             f"Failed to convert {len(report.failures)} image(s)."
