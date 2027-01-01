@@ -144,6 +144,32 @@ def test_ingest_reports_conversion_failures(
     assert list(output.iterdir()) == []
 
 
+def test_ingest_expands_archive_wildcards(tmp_path: Path) -> None:
+    """Quoted archive glob patterns are expanded by the CLI."""
+    make_archive(tmp_path / "pics-1-001.zip", {"first.jpg": make_image()})
+    make_archive(tmp_path / "pics-1-002.zip", {"second.jpg": make_image()})
+    output = tmp_path / "webp"
+
+    result = CliRunner().invoke(
+        cli, ["ingest", "-o", str(output), str(tmp_path / "pics-1-*.zip")]
+    )
+
+    assert result.exit_code == 0
+    names = sorted(path.name for path in output.iterdir())
+    assert names == ["first.webp", "second.webp"]
+
+
+def test_ingest_rejects_unmatched_archive_pattern(tmp_path: Path) -> None:
+    """An archive pattern without matches produces a clear error."""
+    result = CliRunner().invoke(
+        cli,
+        ["ingest", "-o", str(tmp_path / "webp"), str(tmp_path / "missing-*.zip")],
+    )
+
+    assert result.exit_code != 0
+    assert "no archive files match" in result.output
+
+
 def test_ingest_rejects_invalid_archive(tmp_path: Path) -> None:
     """A non-ZIP input archive produces a clear error."""
     archive = tmp_path / "invalid.zip"

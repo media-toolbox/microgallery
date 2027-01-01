@@ -1,5 +1,6 @@
 """Command-line interface for microgallery."""
 
+import glob
 import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -36,12 +37,33 @@ def _log_progress() -> Iterator[None]:
         logger.propagate = previous_propagate
 
 
+def _expand_archive_patterns(patterns: tuple[Path, ...]) -> tuple[Path, ...]:
+    """Expand archive glob patterns and return unique files."""
+    archives: list[Path] = []
+    seen: set[Path] = set()
+    for pattern in patterns:
+        matches = sorted(
+            Path(match) for match in glob.glob(str(pattern), recursive=True)
+        )
+        files = [match for match in matches if match.is_file()]
+        if not files:
+            raise click.BadParameter(
+                f"no archive files match {pattern}", param_hint="'ARCHIVES...'"
+            )
+        for path in files:
+            resolved = path.resolve()
+            if resolved not in seen:
+                seen.add(resolved)
+                archives.append(path)
+    return tuple(archives)
+
+
 @cli.command()
 @click.argument(
     "archives",
     nargs=-1,
     required=True,
-    type=click.Path(exists=True, dir_okay=False, readable=True, path_type=Path),
+    type=click.Path(path_type=Path),
 )
 @click.option(
     "-o",
@@ -64,8 +86,9 @@ def ingest(
 ) -> None:
     """Extract images from ZIP archives and convert them to WebP."""
     try:
+        expanded = _expand_archive_patterns(archives)
         with _log_progress():
-            report = ingest_archives(archives, output_dir, quality=quality)
+            report = ingest_archives(expanded, output_dir, quality=quality)
     except (IngestError, OSError) as exc:
         raise click.ClickException(str(exc)) from exc
 

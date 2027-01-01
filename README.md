@@ -24,10 +24,11 @@ Sync the project environment and ingest one or more ZIP archives:
 ```sh
 uv sync
 uv run microgallery ingest --output webp/ \
-  "Beautiful pics-20270101T181829Z-1-001.zip" \
-  "Beautiful pics-20270101T181829Z-1-002.zip" \
-  "Beautiful pics-20270101T181829Z-1-003.zip"
+  "Beautiful pics-20270101T181829Z-1-*.zip"
 ```
+
+Quoted wildcard patterns are expanded by the `ingest` command, so they work
+the same way on Linux, macOS, and Windows.
 
 The `ingest` command reads common image formats (JPEG, PNG, TIFF, WebP, BMP,
 GIF), camera RAW formats (CR2, CR3, NEF, ARW, DNG, RAF, ORF, RW2, and others),
