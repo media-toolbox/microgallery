@@ -46,6 +46,18 @@ their first-page handling follows `gallery-maker`'s `fix_images()`
 implementation in `vedranaa/gallery_maker`. EXIF orientation is applied before
 resizing and conversion.
 
+### Re-running ingest
+
+Existing target images are skipped by default, so additional archives can be
+ingested incrementally into the same output folder. Pass `--overwrite` to
+regenerate existing files, for example after changing `--resize`,
+`--quality`, `--lossless`, or `--compression`:
+
+```sh
+uv run microgallery ingest --output webp/ --overwrite \
+  "Beautiful pics-20270101T181829Z-1-*.zip"
+```
+
 ### Resize images
 
 Use `--resize` to reduce image dimensions while preserving the original aspect
