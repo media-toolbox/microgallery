@@ -1,0 +1,11 @@
+/.idea
+/.venv*
+/dist
+/tmp
+/var
+*.egg-info
+*.pyc
+*.pyo
+.coverage*
+coverage.xml
+.DS_Store
