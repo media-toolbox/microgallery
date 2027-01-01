@@ -199,12 +199,19 @@ class ImageConverter:
             source.write_bytes(data)
             workdir = Path(tmp)
 
-            # External decoders are tried from the most portable option onward.
-            loaders = (
-                self._load_external_with_rawpy,
-                self._load_external_with_sips,
-                self._load_external_with_imagemagick,
-            )
+            # Prefer ImageMagick for pixel limits; sips handles percentage resize.
+            if self.resize is not None and self.resize.percent is None:
+                loaders = (
+                    self._load_external_with_rawpy,
+                    self._load_external_with_imagemagick,
+                    self._load_external_with_sips,
+                )
+            else:
+                loaders = (
+                    self._load_external_with_rawpy,
+                    self._load_external_with_sips,
+                    self._load_external_with_imagemagick,
+                )
             errors: list[str] = []
             for loader in loaders:
                 try:
@@ -224,17 +231,31 @@ class ImageConverter:
             import rawpy  # type: ignore[import-not-found]
         except ImportError as exc:
             raise RuntimeError("rawpy is not installed") from exc
-        half_size = (
-            self.resize is not None
-            and self.resize.percent is not None
-            and self.resize.percent <= 50
-        )
         with rawpy.imread(str(source)) as raw:
-            if half_size and self.resize is not None:
+            if self._raw_use_half_size(raw) and self.resize is not None:
                 image = Image.fromarray(raw.postprocess(half_size=True))
                 original_size = self._raw_original_size(raw, image.size)
                 return image, self.resize.target_size(original_size)
             return Image.fromarray(raw.postprocess()), None
+
+    def _raw_use_half_size(self, raw: object) -> bool:
+        """Return whether half-size raw decoding still covers the target."""
+        if self.resize is None:
+            return False
+        sizes = getattr(raw, "sizes", None)
+        width = int(getattr(sizes, "iwidth", 0) or 0)
+        height = int(getattr(sizes, "iheight", 0) or 0)
+        if width > 0 and height > 0:
+            # Check both orientations because rawpy sizes may be pre-flip.
+            for original in ((width, height), (height, width)):
+                target = self.resize.target_size(original)
+                if (
+                    target[0] > original[0] // 2
+                    or target[1] > original[1] // 2
+                ):
+                    return False
+            return True
+        return self.resize.percent is not None and self.resize.percent <= 50
 
     @staticmethod
     def _raw_original_size(
