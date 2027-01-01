@@ -1,0 +1,29 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "microgallery"
+version = "0.1.0"
+description = "A photo gallery that fits into a box."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "media-toolbox contributors" }]
+dependencies = [
+  "click>=8.1",
+]
+
+[project.scripts]
+microgallery = "microgallery.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/microgallery"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[dependency-groups]
+dev = [
+  "pytest>=8",
+]
