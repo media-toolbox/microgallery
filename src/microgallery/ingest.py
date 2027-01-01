@@ -83,9 +83,12 @@ class IngestReport:
 class ImageConverter:
     """Convert supported image data to WebP."""
 
-    def __init__(self, quality: int = 85, lossless: bool = False) -> None:
+    def __init__(
+        self, quality: int = 85, lossless: bool = False, compression: int = 4
+    ) -> None:
         self.quality = quality
         self.lossless = lossless
+        self.compression = compression
 
     def convert(self, data: bytes, extension: str) -> bytes:
         """Return WebP bytes for an image with the given extension."""
@@ -205,6 +208,7 @@ class ImageConverter:
                 format="WEBP",
                 quality=self.quality,
                 lossless=self.lossless,
+                method=self.compression,
             )
         except Exception as exc:
             raise ImageConversionError(f"cannot encode WebP image: {exc}") from exc
@@ -236,10 +240,16 @@ class ArchiveIngestor:
     """Extract images from ZIP archives and convert them to WebP."""
 
     def __init__(
-        self, output_dir: Path, quality: int = 85, lossless: bool = False
+        self,
+        output_dir: Path,
+        quality: int = 85,
+        lossless: bool = False,
+        compression: int = 4,
     ) -> None:
         self.output_dir = output_dir
-        self.converter = ImageConverter(quality=quality, lossless=lossless)
+        self.converter = ImageConverter(
+            quality=quality, lossless=lossless, compression=compression
+        )
 
     def ingest(self, archives: Sequence[Path]) -> IngestReport:
         """Ingest all images from the given ZIP archives."""
@@ -332,8 +342,12 @@ def ingest_archives(
     output_dir: Path,
     quality: int = 85,
     lossless: bool = False,
+    compression: int = 4,
 ) -> IngestReport:
     """Extract images from ZIP archives and convert them to WebP."""
     return ArchiveIngestor(
-        output_dir, quality=quality, lossless=lossless
+        output_dir,
+        quality=quality,
+        lossless=lossless,
+        compression=compression,
     ).ingest(archives)
