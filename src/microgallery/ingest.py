@@ -50,7 +50,10 @@ RAW_IMAGE_EXTENSIONS = frozenset(
     }
 )
 EXTERNAL_IMAGE_EXTENSIONS = RAW_IMAGE_EXTENSIONS | {".heic", ".heif"}
-IMAGE_EXTENSIONS = STANDARD_IMAGE_EXTENSIONS | EXTERNAL_IMAGE_EXTENSIONS
+PDF_EXTENSIONS = frozenset({".pdf"})
+IMAGE_EXTENSIONS = (
+    STANDARD_IMAGE_EXTENSIONS | EXTERNAL_IMAGE_EXTENSIONS | PDF_EXTENSIONS
+)
 
 
 class IngestError(Exception):
@@ -86,7 +89,9 @@ class ImageConverter:
     def convert(self, data: bytes, extension: str) -> bytes:
         """Return WebP bytes for an image with the given extension."""
         ext = extension.lower()
-        if ext in EXTERNAL_IMAGE_EXTENSIONS:
+        if ext in PDF_EXTENSIONS:
+            image = self._load_pdf(data)
+        elif ext in EXTERNAL_IMAGE_EXTENSIONS:
             image = self._load_external(data, ext)
         else:
             image = self._load_standard(data)
@@ -102,6 +107,33 @@ class ImageConverter:
                 return normalized.copy()
         except Exception as exc:
             raise ImageConversionError(f"cannot decode image: {exc}") from exc
+
+    def _load_pdf(self, data: bytes) -> Image.Image:
+        """Decode the first page of a PDF file.
+
+        The first-page PDF handling follows gallery-maker's fix_images()
+        implementation (https://github.com/vedranaa/gallery_maker).
+        """
+        with tempfile.TemporaryDirectory(prefix="microgallery-") as tmp:
+            source = Path(tmp) / "source.pdf"
+            source.write_bytes(data)
+            try:
+                from pdf2image import convert_from_path
+            except ImportError as exc:
+                raise ImageConversionError(
+                    "PDF support requires the pdf2image package"
+                ) from exc
+            try:
+                pages = convert_from_path(
+                    str(source), first_page=1, last_page=1
+                )
+            except Exception as exc:
+                raise ImageConversionError(
+                    f"cannot decode PDF image: {exc}"
+                ) from exc
+            if not pages:
+                raise ImageConversionError("PDF contains no pages")
+            return pages[0]
 
     def _load_external(self, data: bytes, extension: str) -> Image.Image:
         """Decode RAW or HEIF data with rawpy, macOS sips, or ImageMagick."""

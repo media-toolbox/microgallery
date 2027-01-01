@@ -92,6 +92,25 @@ def test_ingest_converts_additional_standard_formats(tmp_path: Path) -> None:
     assert names == ["photo.webp", "scan.webp"]
 
 
+def test_ingest_dispatches_pdf_conversion(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """PDF members are decoded through the PDF loader."""
+    decoded = Image.new("RGB", (4, 3), color=(10, 20, 30))
+    converter = ImageConverter()
+    monkeypatch.setattr(converter, "_load_pdf", lambda data: decoded)
+    monkeypatch.setattr(
+        "microgallery.ingest.ImageConverter", lambda quality: converter
+    )
+    archive = make_archive(tmp_path / "document.zip", {"notes.PDF": b"%PDF-1.7"})
+    output = tmp_path / "webp"
+
+    result = CliRunner().invoke(cli, ["ingest", "-o", str(output), str(archive)])
+
+    assert result.exit_code == 0
+    assert (output / "notes.webp").is_file()
+
+
 @pytest.mark.parametrize("extension", ["CR3", "NEF", "DNG", "HEIC"])
 def test_ingest_dispatches_external_conversion(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, extension: str

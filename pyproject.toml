@@ -12,6 +12,7 @@ license = { text = "AGPL-3.0-or-later" }
 authors = [{ name = "media-toolbox contributors" }]
 dependencies = [
   "click>=8.1",
+  "pdf2image>=1.17",
   "pillow>=11",
 ]
 

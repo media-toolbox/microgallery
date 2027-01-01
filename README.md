@@ -31,12 +31,14 @@ Quoted wildcard patterns are expanded by the `ingest` command, so they work
 the same way on Linux, macOS, and Windows.
 
 The `ingest` command reads common image formats (JPEG, PNG, TIFF, WebP, BMP,
-GIF), camera RAW formats (CR2, CR3, NEF, ARW, DNG, RAF, ORF, RW2, and others),
-and HEIC/HEIF images from the archives, converts them to WebP, and writes them
-to the output folder. Existing file names get a numeric suffix when multiple
-archives contain the same stem. Standard formats are decoded with Pillow. RAW
-and HEIC/HEIF images use `rawpy` when installed, otherwise macOS `sips` or
-ImageMagick.
+GIF), PDF files, camera RAW formats (CR2, CR3, NEF, ARW, DNG, RAF, ORF, RW2,
+and others), and HEIC/HEIF images from the archives, converts them to WebP, and
+writes them to the output folder. Existing file names get a numeric suffix when
+multiple archives contain the same stem. Standard formats are decoded with
+Pillow. RAW and HEIC/HEIF images use `rawpy` when installed, otherwise macOS
+`sips` or ImageMagick. PDF files are converted with `pdf2image` and poppler;
+their first-page handling follows `gallery-maker`'s `fix_images()`
+implementation in `vedranaa/gallery_maker`.
 
 ## License
 
