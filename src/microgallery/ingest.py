@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import logging
+import os
 import shutil
 import subprocess
 import tempfile
@@ -345,12 +346,27 @@ class ArchiveIngestor:
             content = self.converter.convert(
                 data, Path(member.filename).suffix.lower()
             )
-            target.write_bytes(content)
+            self._write_atomic(target, content)
             report.converted.append(target)
             logger.info("Wrote %s", target)
         except Exception as exc:
             logger.warning("Failed to convert %s: %s", source, exc)
             report.failures.append(IngestFailure(source, str(exc)))
+
+    @staticmethod
+    def _write_atomic(target: Path, content: bytes) -> None:
+        """Write bytes to a temporary file and atomically replace the target."""
+        fd, temporary_name = tempfile.mkstemp(
+            prefix=f".{target.name}.", suffix=".tmp", dir=target.parent
+        )
+        temporary = Path(temporary_name)
+        try:
+            with os.fdopen(fd, "wb") as handle:
+                handle.write(content)
+            os.replace(temporary, target)
+        except Exception:
+            temporary.unlink(missing_ok=True)
+            raise
 
     @staticmethod
     def _is_candidate(member: zipfile.ZipInfo) -> bool:

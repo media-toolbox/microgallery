@@ -119,6 +119,30 @@ def test_ingest_overwrite_replaces_existing_targets(tmp_path: Path) -> None:
     assert "Converted 1 image(s)" in result.output
 
 
+def test_ingest_cleans_up_failed_atomic_write(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A failed replace leaves the old target and no temporary files."""
+    archive = make_archive(tmp_path / "atomic.zip", {"photo.jpg": make_image()})
+    output = tmp_path / "webp"
+    output.mkdir()
+    existing = output / "atomic-photo.webp"
+    existing.write_bytes(b"existing")
+
+    def fail_replace(source: Path, target: Path) -> None:
+        raise OSError("replace failed")
+
+    monkeypatch.setattr("microgallery.ingest.os.replace", fail_replace)
+
+    result = CliRunner().invoke(
+        cli, ["ingest", "--overwrite", "-o", str(output), str(archive)]
+    )
+
+    assert result.exit_code != 0
+    assert existing.read_bytes() == b"existing"
+    assert list(output.iterdir()) == [existing]
+
+
 def test_ingest_resolves_duplicate_members_within_archive(tmp_path: Path) -> None:
     """Duplicate member stems in one archive get numeric suffixes."""
     archive = make_archive(
