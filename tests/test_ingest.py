@@ -84,6 +84,41 @@ def test_ingest_converts_images_from_archives(tmp_path: Path) -> None:
     assert b"VP8 " in (output / "first-IMG_0001.webp").read_bytes()
 
 
+def test_ingest_skips_existing_targets_by_default(tmp_path: Path) -> None:
+    """Existing output images are not overwritten without --overwrite."""
+    archive = make_archive(tmp_path / "skip.zip", {"photo.jpg": make_image()})
+    output = tmp_path / "webp"
+    output.mkdir()
+    existing = output / "skip-photo.webp"
+    existing.write_bytes(b"existing")
+
+    result = CliRunner().invoke(cli, ["ingest", "-o", str(output), str(archive)])
+
+    assert result.exit_code == 0
+    assert existing.read_bytes() == b"existing"
+    assert "Skipped 1 existing image(s)." in result.output
+    assert "Processed 1 archive(s): 0 converted, 1 skipped, 0 failed." in result.output
+
+
+def test_ingest_overwrite_replaces_existing_targets(tmp_path: Path) -> None:
+    """The --overwrite flag regenerates existing output images."""
+    archive = make_archive(tmp_path / "replace.zip", {"photo.jpg": make_image()})
+    output = tmp_path / "webp"
+    output.mkdir()
+    existing = output / "replace-photo.webp"
+    existing.write_bytes(b"existing")
+
+    result = CliRunner().invoke(
+        cli, ["ingest", "--overwrite", "-o", str(output), str(archive)]
+    )
+
+    assert result.exit_code == 0
+    data = existing.read_bytes()
+    assert data != b"existing"
+    assert b"VP8 " in data
+    assert "Converted 1 image(s)" in result.output
+
+
 def test_ingest_resolves_duplicate_members_within_archive(tmp_path: Path) -> None:
     """Duplicate member stems in one archive get numeric suffixes."""
     archive = make_archive(
@@ -233,7 +268,7 @@ def test_ingest_logs_progress(tmp_path: Path) -> None:
     assert f"Reading archive {archive}" in result.output
     assert "Converting" in result.output
     assert "Wrote" in result.output
-    assert "Processed 1 archive(s): 1 converted, 0 failed." in result.output
+    assert "Processed 1 archive(s): 1 converted, 0 skipped, 0 failed." in result.output
 
 
 def test_ingest_converts_additional_standard_formats(tmp_path: Path) -> None:
@@ -262,7 +297,7 @@ def test_ingest_dispatches_pdf_conversion(
     converter = ImageConverter()
     monkeypatch.setattr(converter, "_load_pdf", lambda data: decoded)
     monkeypatch.setattr(
-        "microgallery.ingest.ImageConverter", lambda quality, lossless=False, compression=4, resize=None: converter
+        "microgallery.ingest.ImageConverter", lambda quality, lossless=False, compression=4, resize=None, overwrite=False: converter
     )
     archive = make_archive(tmp_path / "document.zip", {"notes.PDF": b"%PDF-1.7"})
     output = tmp_path / "webp"
@@ -284,7 +319,7 @@ def test_ingest_dispatches_external_conversion(
         converter, "_load_external", lambda data, ext: decoded
     )
     monkeypatch.setattr(
-        "microgallery.ingest.ImageConverter", lambda quality, lossless=False, compression=4, resize=None: converter
+        "microgallery.ingest.ImageConverter", lambda quality, lossless=False, compression=4, resize=None, overwrite=False: converter
     )
     archive = make_archive(tmp_path / "raw.zip", {f"IMG_0003.{extension}": b"raw data"})
     output = tmp_path / "webp"
@@ -310,7 +345,7 @@ def test_ingest_reports_conversion_failures(
             "FailingConverter",
             (),
             {
-                "__init__": lambda self, quality=85, lossless=False, compression=4, resize=None: None,
+                "__init__": lambda self, quality=85, lossless=False, compression=4, resize=None, overwrite=False: None,
                 "convert": lambda self, data, extension: fail(data),
             },
         ),

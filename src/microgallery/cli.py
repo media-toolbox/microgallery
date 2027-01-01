@@ -114,6 +114,11 @@ def _expand_archive_patterns(patterns: tuple[Path, ...]) -> tuple[Path, ...]:
     metavar="SPEC",
     help="Resize preserving proportions: 25%, 240x, x480, or 240x480.",
 )
+@click.option(
+    "--overwrite",
+    is_flag=True,
+    help="Overwrite existing output images instead of skipping them.",
+)
 def ingest(
     archives: tuple[Path, ...],
     output_dir: Path,
@@ -121,6 +126,7 @@ def ingest(
     lossless: bool,
     compression: int,
     resize_expression: str | None,
+    overwrite: bool,
 ) -> None:
     """Extract images from ZIP archives and convert them to WebP."""
     try:
@@ -140,12 +146,15 @@ def ingest(
                 lossless=lossless,
                 compression=compression,
                 resize=resize,
+                overwrite=overwrite,
             ).ingest(expanded)
     except (IngestError, OSError) as exc:
         raise click.ClickException(str(exc)) from exc
 
     click.echo(f"Converted {len(report.converted)} image(s) to {output_dir}.")
-    if not report.converted and not report.failures:
+    if report.skipped:
+        click.echo(f"Skipped {len(report.skipped)} existing image(s).")
+    if not report.converted and not report.skipped and not report.failures:
         click.echo("No supported images found.")
     if report.failures:
         raise click.ClickException(

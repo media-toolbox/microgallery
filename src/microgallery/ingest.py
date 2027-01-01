@@ -79,6 +79,7 @@ class IngestReport:
     """Result of an ingest run."""
 
     converted: list[Path] = field(default_factory=list)
+    skipped: list[Path] = field(default_factory=list)
     failures: list[IngestFailure] = field(default_factory=list)
 
 
@@ -267,8 +268,10 @@ class ArchiveIngestor:
         lossless: bool = False,
         compression: int = 4,
         resize: ResizeSpec | None = None,
+        overwrite: bool = False,
     ) -> None:
         self.output_dir = output_dir
+        self.overwrite = overwrite
         self.converter = ImageConverter(
             quality=quality,
             lossless=lossless,
@@ -286,9 +289,10 @@ class ArchiveIngestor:
             self._ingest_archive(archive, report, used_stems)
 
         logger.info(
-            "Processed %d archive(s): %d converted, %d failed.",
+            "Processed %d archive(s): %d converted, %d skipped, %d failed.",
             len(archives),
             len(report.converted),
+            len(report.skipped),
             len(report.failures),
         )
         return report
@@ -324,15 +328,19 @@ class ArchiveIngestor:
     ) -> None:
         """Convert one archive member and write it to the output folder."""
         source = f"{archive}:{member.filename}"
+        base_stem = f"{Path(archive).stem}-{Path(member.filename).stem}"
+        stem = self._unique_stem(base_stem, used_stems)
+        target = self.output_dir / f"{stem}.webp"
+        if not self.overwrite and target.exists():
+            report.skipped.append(target)
+            logger.info("Skipping existing %s", target)
+            return
         try:
             logger.info("Converting %s", source)
             data = bundle.read(member)
             content = self.converter.convert(
                 data, Path(member.filename).suffix.lower()
             )
-            base_stem = f"{Path(archive).stem}-{Path(member.filename).stem}"
-            stem = self._unique_stem(base_stem, used_stems)
-            target = self.output_dir / f"{stem}.webp"
             target.write_bytes(content)
             report.converted.append(target)
             logger.info("Wrote %s", target)
@@ -370,6 +378,7 @@ def ingest_archives(
     lossless: bool = False,
     compression: int = 4,
     resize: ResizeSpec | None = None,
+    overwrite: bool = False,
 ) -> IngestReport:
     """Extract images from ZIP archives and convert them to WebP."""
     return ArchiveIngestor(
@@ -378,4 +387,5 @@ def ingest_archives(
         lossless=lossless,
         compression=compression,
         resize=resize,
+        overwrite=overwrite,
     ).ingest(archives)
