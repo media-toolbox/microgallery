@@ -493,8 +493,46 @@ def test_imagemagick_uses_python_resize_target(
 
     assert image.size == (201, 101)
     assert target == (200, 100)
-    assert commands[0][-2:] == ["%w %h", "info:"]
+    assert "-ping" in commands[0]
+    assert commands[0][-2:] == ["%w %h %[orientation]", "info:"]
     assert "-resize" in commands[1]
+
+
+def test_imagemagick_probe_honors_orientation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The metadata probe swaps dimensions for rotated ImageMagick images."""
+    from microgallery.resize import ResizeSpec
+
+    converter = ImageConverter(resize=ResizeSpec.parse("50%"))
+    source = tmp_path / "source.cr3"
+    source.write_bytes(b"raw")
+    commands: list[list[str]] = []
+
+    def fake_run(command: list[str]) -> str:
+        commands.append(command)
+        if "info:" in command:
+            return "401 201 RightTop\n"
+        return ""
+
+    monkeypatch.setattr(
+        "microgallery.ingest.shutil.which",
+        lambda name: "/usr/bin/magick" if name == "magick" else None,
+    )
+    monkeypatch.setattr(
+        ImageConverter, "_run_command", staticmethod(fake_run)
+    )
+    monkeypatch.setattr(
+        ImageConverter,
+        "_open_generated_image",
+        staticmethod(lambda path: Image.new("RGB", (101, 201))),
+    )
+
+    image, target = converter._load_external_with_imagemagick(source, tmp_path)
+
+    assert image.size == (101, 201)
+    assert target == (100, 200)
+    assert "-auto-orient" not in commands[0]
 
 
 def test_sips_resizes_percentage_targets(

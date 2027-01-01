@@ -363,23 +363,33 @@ class ImageConverter:
     def _imagemagick_dimensions(
         executable: str, source: Path
     ) -> tuple[int, int] | None:
-        """Read auto-oriented dimensions with ImageMagick."""
+        """Read auto-oriented dimensions with ImageMagick metadata probing."""
         output = ImageConverter._run_command(
             [
                 executable,
+                "-ping",
                 str(source),
-                "-auto-orient",
                 "-format",
-                "%w %h",
+                "%w %h %[orientation]",
                 "info:",
             ]
         )
         parts = output.strip().split()
         if len(parts) >= 2:
             try:
-                return (int(parts[0]), int(parts[1]))
+                width = int(parts[0])
+                height = int(parts[1])
             except ValueError:
                 return None
+            orientation = parts[2] if len(parts) >= 3 else "Undefined"
+            if orientation in {
+                "LeftTop",
+                "RightTop",
+                "RightBottom",
+                "LeftBottom",
+            }:
+                width, height = height, width
+            return (width, height)
         return None
 
     def _encode_webp(self, image: Image.Image) -> bytes:
