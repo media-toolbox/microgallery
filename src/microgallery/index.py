@@ -24,7 +24,7 @@ class GallerySettings:
     clickable: bool = True
     window_title: str = "Gallery"
     gallery_title: str = "MY GALLERY"
-    footer_text: str = "Made with gallery-maker."
+    footer_text: str = "Made with microgallery."
 
 
 def build_gallery(folder: Path, settings: GallerySettings | None = None) -> Path:
