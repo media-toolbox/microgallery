@@ -40,6 +40,11 @@ Pillow. RAW and HEIC/HEIF images use `rawpy` when installed, otherwise macOS
 their first-page handling follows `gallery-maker`'s `fix_images()`
 implementation in `vedranaa/gallery_maker`.
 
+WebP output is lossy by default. `--quality` (1-100, default 85) controls lossy
+image quality, and `--lossy` explicitly selects lossy mode. Pass `--lossless`
+to preserve full image fidelity; in lossless mode, `--quality` controls
+compression effort. Lossless WebP files are usually larger than lossy files.
+
 ## License
 
 microgallery is licensed under the GNU Affero General Public License v3.0 or
