@@ -73,11 +73,33 @@ def test_ingest_converts_images_from_archives(tmp_path: Path) -> None:
     assert result.exit_code == 0
     assert "Converted 3 image(s)" in result.output
     names = sorted(path.name for path in output.iterdir())
-    assert names == ["IMG_0001-2.webp", "IMG_0001.webp", "IMG_0002.webp"]
-    with Image.open(output / "IMG_0001.webp") as image:
+    assert names == [
+        "first-IMG_0001.webp",
+        "second-IMG_0001.webp",
+        "second-IMG_0002.webp",
+    ]
+    with Image.open(output / "first-IMG_0001.webp") as image:
         assert image.format == "WEBP"
         assert image.size == (8, 6)
-    assert b"VP8 " in (output / "IMG_0001.webp").read_bytes()
+    assert b"VP8 " in (output / "first-IMG_0001.webp").read_bytes()
+
+
+def test_ingest_resolves_duplicate_members_within_archive(tmp_path: Path) -> None:
+    """Duplicate member stems in one archive get numeric suffixes."""
+    archive = make_archive(
+        tmp_path / "camera.zip",
+        {
+            "day1/IMG_0001.JPG": make_image(),
+            "day2/IMG_0001.JPG": make_image(),
+        },
+    )
+    output = tmp_path / "webp"
+
+    result = CliRunner().invoke(cli, ["ingest", "-o", str(output), str(archive)])
+
+    assert result.exit_code == 0
+    names = sorted(path.name for path in output.iterdir())
+    assert names == ["camera-IMG_0001-2.webp", "camera-IMG_0001.webp"]
 
 
 def test_ingest_passes_compression_settings(
@@ -126,7 +148,7 @@ def test_ingest_supports_lossless_webp(tmp_path: Path) -> None:
     )
 
     assert result.exit_code == 0
-    data = (output / "photo.webp").read_bytes()
+    data = (output / "lossless-photo.webp").read_bytes()
     assert b"VP8L" in data
 
 
@@ -154,7 +176,7 @@ def test_ingest_resize_option(
     )
 
     assert result.exit_code == 0
-    with Image.open(output / "photo.webp") as image:
+    with Image.open(output / "resize-photo.webp") as image:
         assert image.size == expected
 
 
@@ -181,7 +203,7 @@ def test_ingest_applies_exif_orientation(tmp_path: Path) -> None:
     result = CliRunner().invoke(cli, ["ingest", "-o", str(output), str(archive)])
 
     assert result.exit_code == 0
-    with Image.open(output / "rotated.webp") as image:
+    with Image.open(output / "oriented-rotated.webp") as image:
         assert image.size == (20, 40)
 
 
@@ -229,7 +251,7 @@ def test_ingest_converts_additional_standard_formats(tmp_path: Path) -> None:
 
     assert result.exit_code == 0
     names = sorted(path.name for path in output.iterdir())
-    assert names == ["photo.webp", "scan.webp"]
+    assert names == ["formats-photo.webp", "formats-scan.webp"]
 
 
 def test_ingest_dispatches_pdf_conversion(
@@ -248,7 +270,7 @@ def test_ingest_dispatches_pdf_conversion(
     result = CliRunner().invoke(cli, ["ingest", "-o", str(output), str(archive)])
 
     assert result.exit_code == 0
-    assert (output / "notes.webp").is_file()
+    assert (output / "document-notes.webp").is_file()
 
 
 @pytest.mark.parametrize("extension", ["CR3", "NEF", "DNG", "HEIC"])
@@ -270,7 +292,7 @@ def test_ingest_dispatches_external_conversion(
     result = CliRunner().invoke(cli, ["ingest", "-o", str(output), str(archive)])
 
     assert result.exit_code == 0
-    assert (output / "IMG_0003.webp").is_file()
+    assert (output / "raw-IMG_0003.webp").is_file()
 
 
 def test_ingest_reports_conversion_failures(
@@ -315,7 +337,10 @@ def test_ingest_expands_archive_wildcards(tmp_path: Path) -> None:
 
     assert result.exit_code == 0
     names = sorted(path.name for path in output.iterdir())
-    assert names == ["first.webp", "second.webp"]
+    assert names == [
+        "pics-1-001-first.webp",
+        "pics-1-002-second.webp",
+    ]
 
 
 def test_ingest_expands_home_directory(
@@ -341,7 +366,9 @@ def test_ingest_expands_home_directory(
     )
 
     assert result.exit_code == 0
-    assert [path.name for path in output.iterdir()] == ["photo.webp"]
+    assert [path.name for path in output.iterdir()] == [
+        "pics-1-001-photo.webp"
+    ]
 
 
 @pytest.mark.skipif(os.name == "nt", reason="POSIX shell escaping")
@@ -370,7 +397,9 @@ def test_ingest_expands_escaped_space_in_home_path(
     )
 
     assert result.exit_code == 0
-    assert [path.name for path in output.iterdir()] == ["photo.webp"]
+    assert [path.name for path in output.iterdir()] == [
+        "Beautiful pics-1-001-photo.webp"
+    ]
 
 
 def test_ingest_rejects_unmatched_archive_pattern(tmp_path: Path) -> None:

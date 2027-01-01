@@ -330,7 +330,8 @@ class ArchiveIngestor:
             content = self.converter.convert(
                 data, Path(member.filename).suffix.lower()
             )
-            stem = self._unique_stem(Path(member.filename).stem, used_stems)
+            base_stem = f"{Path(archive).stem}-{Path(member.filename).stem}"
+            stem = self._unique_stem(base_stem, used_stems)
             target = self.output_dir / f"{stem}.webp"
             target.write_bytes(content)
             report.converted.append(target)
