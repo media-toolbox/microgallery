@@ -342,6 +342,43 @@ def test_converter_does_not_resize_external_image_twice(
         assert image.size == (10, 5)
 
 
+def test_sips_resizes_percentage_targets(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """sips receives resample dimensions for percentage resize specs."""
+    from microgallery.resize import ResizeSpec
+
+    converter = ImageConverter(resize=ResizeSpec.parse("50%"))
+    source = tmp_path / "source.cr3"
+    source.write_bytes(b"raw")
+    commands: list[list[str]] = []
+
+    def fake_run(command: list[str]) -> str:
+        commands.append(command)
+        if "-g" in command:
+            return "  pixelWidth: 400\n  pixelHeight: 200\n"
+        return ""
+
+    monkeypatch.setattr(
+        "microgallery.ingest.shutil.which", lambda name: "/usr/bin/sips"
+    )
+    monkeypatch.setattr(
+        ImageConverter, "_run_command", staticmethod(fake_run)
+    )
+    monkeypatch.setattr(
+        ImageConverter,
+        "_open_generated_image",
+        staticmethod(lambda path: Image.new("RGB", (200, 100))),
+    )
+
+    image, target = converter._load_external_with_sips(source, tmp_path)
+
+    assert image.size == (200, 100)
+    assert target == (200, 100)
+    index = commands[1].index("--resampleHeightWidth")
+    assert commands[1][index + 1 : index + 3] == ["100", "200"]
+
+
 def test_ingest_applies_exif_orientation(tmp_path: Path) -> None:
     """EXIF-rotated images are stored upright in the WebP output."""
     archive = make_archive(

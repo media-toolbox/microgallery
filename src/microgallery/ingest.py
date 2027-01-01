@@ -252,19 +252,65 @@ class ImageConverter:
                     return candidate
         return (decoded_size[0] * 2, decoded_size[1] * 2)
 
-    @staticmethod
     def _load_external_with_sips(
-        source: Path, workdir: Path
+        self, source: Path, workdir: Path
     ) -> tuple[Image.Image, tuple[int, int] | None]:
         """Decode a RAW or HEIF file with the macOS sips utility."""
         executable = shutil.which("sips")
         if executable is None:
             raise RuntimeError("sips is not available")
         target = workdir / "sips.png"
-        ImageConverter._run_command(
-            [executable, "-s", "format", "png", str(source), "--out", str(target)]
+        command = [executable, "-s", "format", "png"]
+        dimensions: tuple[int, int] | None = None
+        if self.resize is not None and self.resize.percent is not None:
+            dimensions = self._sips_dimensions(executable, source)
+            if dimensions is not None:
+                target_size = self.resize.target_size(dimensions)
+                if target_size != dimensions:
+                    command.extend(
+                        [
+                            "--resampleHeightWidth",
+                            str(target_size[1]),
+                            str(target_size[0]),
+                        ]
+                    )
+        command.extend([str(source), "--out", str(target)])
+        ImageConverter._run_command(command)
+        image = ImageConverter._open_generated_image(target)
+        if dimensions is not None and self.resize is not None:
+            orientation = image.getexif().get(ExifTags.Base.Orientation, 1)
+            swapped = orientation in {5, 6, 7, 8}
+            oriented_size = (
+                (dimensions[1], dimensions[0]) if swapped else dimensions
+            )
+            return image, self.resize.target_size(oriented_size)
+        return image, None
+
+    @staticmethod
+    def _sips_dimensions(
+        executable: str, source: Path
+    ) -> tuple[int, int] | None:
+        """Read the original pixel dimensions reported by sips."""
+        output = ImageConverter._run_command(
+            [executable, "-g", "pixelWidth", "-g", "pixelHeight", str(source)]
         )
-        return ImageConverter._open_generated_image(target), None
+        width = 0
+        height = 0
+        for line in output.splitlines():
+            key, separator, value = line.partition(":")
+            if not separator:
+                continue
+            try:
+                number = int(value.strip())
+            except ValueError:
+                continue
+            if key.strip() == "pixelWidth":
+                width = number
+            elif key.strip() == "pixelHeight":
+                height = number
+        if width > 0 and height > 0:
+            return (width, height)
+        return None
 
     def _load_external_with_imagemagick(
         self, source: Path, workdir: Path
@@ -302,13 +348,16 @@ class ImageConverter:
         return buffer.getvalue()
 
     @staticmethod
-    def _run_command(command: list[str]) -> None:
-        """Run an external decoder command and report its failure output."""
+    def _run_command(command: list[str]) -> str:
+        """Run an external decoder command and return its standard output."""
         try:
-            subprocess.run(command, check=True, capture_output=True, text=True)
+            result = subprocess.run(
+                command, check=True, capture_output=True, text=True
+            )
         except subprocess.CalledProcessError as exc:
             detail = (exc.stderr or exc.stdout or str(exc)).strip()
             raise RuntimeError(detail) from exc
+        return result.stdout
 
     @staticmethod
     def _open_generated_image(path: Path) -> Image.Image:
