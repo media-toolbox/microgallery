@@ -1005,6 +1005,20 @@ def input_size_bytes(
     )
 
 
+def validate_output_folder(
+    inputs: Sequence[Path], output_dir: Path | None
+) -> None:
+    """Reject an output folder that is also a folder input."""
+    if output_dir is None:
+        return
+    resolved_output = output_dir.resolve()
+    for path in inputs:
+        if path.is_dir() and path.resolve() == resolved_output:
+            raise IngestError(
+                f"output folder cannot be the same as input folder: {path}"
+            )
+
+
 def archive_stem(filename: str) -> str:
     """Return the archive basename without compound archive suffixes."""
     name = Path(filename).name
@@ -1046,6 +1060,7 @@ class ArchiveSweeper:
 
     def sweep(self) -> IngestPlan:
         """Sweep all input sources and return the maximum item count."""
+        validate_output_folder(self.archives, self.output_dir)
         self.failures = []
         archive_count = 0
         item_count = 0
@@ -1375,6 +1390,7 @@ class ArchiveIngestor:
         item_count: int | None = None,
     ) -> IngestReport:
         """Ingest all images from the given folders or archives recursively."""
+        validate_output_folder(archives, self.output_dir)
         if dry_run:
             plan = ArchiveSweeper(
                 archives, output_dir=self.output_dir

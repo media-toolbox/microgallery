@@ -38,8 +38,8 @@ nested subfolders in any combination. Each folder counts as one input container
 in progress, archive counts, and statistics, and its name prefixes output files
 like an archive stem. Hidden entries and `__MACOSX` metadata are skipped, and
 an output folder located inside an input folder is excluded from traversal.
-Archives found in folders are extracted recursively with their stems added to
-the output name.
+An input folder cannot also be used as the output folder. Archives found in
+folders are extracted recursively with their stems added to the output name.
 
 microgallery installs `pyvips[binary]`, which bundles libvips, and uses
 libvips as its preferred backend for resizing and encoding images to WebP. The

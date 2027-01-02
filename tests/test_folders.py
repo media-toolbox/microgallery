@@ -10,6 +10,7 @@ from click.testing import CliRunner
 from PIL import Image
 
 from microgallery.cli import cli
+from microgallery.ingest import ArchiveIngestor, IngestError
 from microgallery.stats import StatsStore
 
 
@@ -158,6 +159,40 @@ def test_ingest_skips_output_folder_inside_input_folder(tmp_path: Path) -> None:
     assert second.exit_code == 0, second.output
     assert "Skipped 1 existing image(s)." in second.output
     assert output_names(output) == ["photos-photo.webp"]
+
+
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_ingest_rejects_output_folder_as_input_folder(
+    tmp_path: Path, dry_run: bool
+) -> None:
+    """An input folder cannot also be used as the output folder."""
+    folder = tmp_path / "photos"
+    folder.mkdir()
+    (folder / "photo.jpg").write_bytes(make_image())
+    args = ["ingest", "-o", str(folder), str(folder)]
+    if dry_run:
+        args.insert(1, "--dry-run")
+
+    result = CliRunner().invoke(cli, args)
+
+    assert result.exit_code != 0
+    assert "output folder cannot be the same as input folder" in result.output
+    assert not (folder / "photos-photo.webp").exists()
+
+
+def test_ingestor_rejects_output_folder_as_input_folder(tmp_path: Path) -> None:
+    """Direct ArchiveIngestor calls also reject an in-place output folder."""
+    folder = tmp_path / "photos"
+    folder.mkdir()
+    (folder / "photo.jpg").write_bytes(make_image())
+
+    with pytest.raises(
+        IngestError,
+        match="output folder cannot be the same as input folder",
+    ):
+        ArchiveIngestor(folder).ingest([folder])
+
+    assert not (folder / "photos-photo.webp").exists()
 
 
 def test_ingest_reads_folder_from_config(
