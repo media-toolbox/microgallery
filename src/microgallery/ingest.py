@@ -265,15 +265,13 @@ class ImageConverter:
         width = int(getattr(sizes, "iwidth", 0) or 0)
         height = int(getattr(sizes, "iheight", 0) or 0)
         if width > 0 and height > 0:
-            # Check both orientations because rawpy sizes may be pre-flip.
-            for original in ((width, height), (height, width)):
-                target = self.resize.target_size(original)
-                if (
-                    target[0] > original[0] // 2
-                    or target[1] > original[1] // 2
-                ):
-                    return False
-            return True
+            flip = int(getattr(sizes, "flip", 0) or 0)
+            original = (height, width) if flip & 4 else (width, height)
+            target = self.resize.target_size(original)
+            return (
+                target[0] <= original[0] // 2
+                and target[1] <= original[1] // 2
+            )
         return self.resize.percent is not None and self.resize.percent <= 50
 
     @staticmethod

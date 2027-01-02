@@ -423,6 +423,50 @@ def test_rawpy_uses_half_size_for_pixel_limits(
     assert target == (240, 180)
 
 
+def test_rawpy_half_size_uses_flip_orientation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Half-size rawpy checks use the orientation reported by flip."""
+    from types import SimpleNamespace
+
+    from microgallery.resize import ResizeSpec
+
+    calls: list[dict[str, object]] = []
+
+    class FakeRaw:
+        sizes = SimpleNamespace(iwidth=4000, iheight=3000, flip=0)
+
+        def __enter__(self) -> "FakeRaw":
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+        def postprocess(self, **kwargs: object) -> object:
+            calls.append(kwargs)
+            return object()
+
+    fake_rawpy = type(
+        "rawpy_stub",
+        (),
+        {"imread": staticmethod(lambda path: FakeRaw())},
+    )
+    monkeypatch.setitem(sys.modules, "rawpy", fake_rawpy)
+    monkeypatch.setattr(
+        "microgallery.ingest.Image.fromarray",
+        lambda array: Image.new("RGB", (2000, 1500)),
+    )
+    converter = ImageConverter(resize=ResizeSpec.parse("1600x"))
+    source = tmp_path / "source.cr3"
+    source.write_bytes(b"raw")
+
+    image, target = converter._load_external_with_rawpy(source, tmp_path)
+
+    assert calls == [{"half_size": True}]
+    assert image.size == (2000, 1500)
+    assert target == (1600, 1200)
+
+
 def test_pixel_limit_external_loader_prefers_imagemagick(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
