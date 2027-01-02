@@ -24,11 +24,11 @@ Open `webp/index.html` in a browser.
 
 ## Documentation
 
-- [Ingest camera archives](docs/ingest.md) — formats, path handling, naming,
+- [Ingest camera archives](https://github.com/media-toolbox/microgallery/blob/main/docs/ingest.md) — formats, path handling, naming,
   resizing, and WebP compression.
-- [Generate the gallery](docs/gallery.md) — titles, timestamps, and gallery
+- [Generate the gallery](https://github.com/media-toolbox/microgallery/blob/main/docs/gallery.md) — titles, timestamps, and gallery
   options.
-- [Releasing](docs/releasing.md) — versioning and PyPI publication.
+- [Releasing](https://github.com/media-toolbox/microgallery/blob/main/docs/releasing.md) — versioning and PyPI publication.
 
 ## License
 
