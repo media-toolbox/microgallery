@@ -88,6 +88,16 @@ The same option can be enabled with `dry_run = true` in `[ingest]` of
 `mgproject.toml`. When running `microgallery process` in dry-run mode, gallery
 generation is skipped as well.
 
+## Parallel processing
+
+Image conversion runs in parallel batches. The worker count is derived from
+available processor cores, capped at 4 to avoid oversubscribing native image
+backends such as libvips/ImageMagick, while batch sizes are balanced across
+workers and limited to keep at most 32 in-flight items for bounded memory use. Archive
+members are still discovered and assigned output names in deterministic order,
+and progress and failure reporting work across all batches. Ingest logs the
+selected worker count and batch size before conversion starts.
+
 ## Ingest statistics
 
 Each non-dry-run ingest writes metadata into a hidden `.mgingest/` directory
