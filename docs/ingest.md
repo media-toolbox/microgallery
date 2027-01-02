@@ -91,11 +91,27 @@ generation is skipped as well.
 ## Ingest statistics
 
 Each non-dry-run ingest writes metadata into a hidden `.mgingest/` directory
-inside the output folder, for example `webp/.mgingest/`:
+directly inside the resolved output folder. With `--output webp/`, the layout is:
 
-- `webp/.mgingest/operations/`: unique operation history files, one per run.
-- `webp/.mgingest/files/<output-name>.toml`: one provenance manifest record per
-  converted or overwritten output image.
+```text
+webp/
+├── <converted>.webp
+└── .mgingest/
+    ├── operations/
+    │   └── ingest-<timestamp>-<uuid>.toml
+    └── files/
+        └── <output-name>.toml
+```
+
+A relative `--output` path resolves against the current working directory.
+A relative `[ingest].output` path in `mgproject.toml` resolves against the
+configuration file directory, so `output = "webp"` there stores metadata in
+`<project>/webp/.mgingest/`. An absolute output path stores metadata directly
+inside that output folder.
+
+- `operations/`: unique operation history files, one per run.
+- `files/`: one provenance manifest record per converted or overwritten output
+  image.
 
 Separate unique operation files avoid collisions between concurrent instances,
 while deterministic per-output-file manifest names keep repeated idempotent
