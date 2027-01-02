@@ -91,9 +91,8 @@ generation is skipped as well.
 ## Parallel processing
 
 Image conversion runs in parallel batches. The worker count is derived from
-available processor cores, capped at 4 to avoid oversubscribing native image
-backends such as libvips/ImageMagick, while batch sizes are balanced across
-workers and limited to keep at most 32 in-flight items for bounded memory use. Archive
+available processor cores, capped at 32, while batch sizes are balanced across
+workers and kept small to bound memory use for large camera archives. Archive
 members are still discovered and assigned output names in deterministic order,
 and progress and failure reporting work across all batches. Ingest logs the
 selected worker count and batch size before conversion starts.
