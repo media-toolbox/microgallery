@@ -302,10 +302,13 @@ class ImageConverter:
         target = workdir / "sips.png"
         command = [executable, "-s", "format", "png"]
         dimensions: tuple[int, int] | None = None
-        if self.resize is not None and self.resize.percent is not None:
-            dimensions = self._sips_dimensions(executable, source)
+        if self.resize is not None:
+            try:
+                dimensions = self._sips_dimensions(executable, source)
+            except RuntimeError:
+                dimensions = None
             if dimensions is not None:
-                target_size = self.resize.target_size(dimensions)
+                target_size = self._sips_resample_size(dimensions)
                 if target_size != dimensions:
                     command.extend(
                         [
@@ -325,6 +328,25 @@ class ImageConverter:
             )
             return image, self.resize.target_size(oriented_size)
         return image, None
+
+    def _sips_resample_size(
+        self, dimensions: tuple[int, int]
+    ) -> tuple[int, int]:
+        """Return an orientation-safe sips resample size."""
+        if self.resize is None:
+            return dimensions
+        if self.resize.percent is not None:
+            return self.resize.target_size(dimensions)
+        scale = max(
+            self.resize.scale_for(dimensions),
+            self.resize.scale_for((dimensions[1], dimensions[0])),
+        )
+        if scale >= 1.0:
+            return dimensions
+        return (
+            max(1, round(dimensions[0] * scale)),
+            max(1, round(dimensions[1] * scale)),
+        )
 
     @staticmethod
     def _sips_dimensions(

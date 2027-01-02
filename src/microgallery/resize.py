@@ -46,22 +46,23 @@ class ResizeSpec:
 
         raise ResizeError("expected PERCENT%, WIDTHx, xHEIGHT, or WIDTHxHEIGHT")
 
-    def target_size(self, size: tuple[int, int]) -> tuple[int, int]:
-        """Return the target dimensions for the given original size."""
+    def scale_for(self, size: tuple[int, int]) -> float:
+        """Return the proportional scale factor for the given original size."""
         width, height = size
         if self.percent is not None:
-            scale = self.percent / 100
-            return (
-                max(1, round(width * scale)),
-                max(1, round(height * scale)),
-            )
-
+            return self.percent / 100
         scale = 1.0
         if self.max_width is not None and width > self.max_width:
             scale = min(scale, self.max_width / width)
         if self.max_height is not None and height > self.max_height:
             scale = min(scale, self.max_height / height)
-        if scale >= 1.0:
+        return scale
+
+    def target_size(self, size: tuple[int, int]) -> tuple[int, int]:
+        """Return the target dimensions for the given original size."""
+        width, height = size
+        scale = self.scale_for(size)
+        if scale == 1.0:
             return size
         return (
             max(1, round(width * scale)),

@@ -619,6 +619,43 @@ def test_imagemagick_probe_honors_orientation(
     assert "-auto-orient" not in commands[0]
 
 
+def test_sips_resizes_pixel_limits_safely(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """sips resamples pixel limits to a safe orientation-agnostic size."""
+    from microgallery.resize import ResizeSpec
+
+    converter = ImageConverter(resize=ResizeSpec.parse("240x"))
+    source = tmp_path / "source.cr3"
+    source.write_bytes(b"raw")
+    commands: list[list[str]] = []
+
+    def fake_run(command: list[str]) -> str:
+        commands.append(command)
+        if "-g" in command:
+            return "  pixelWidth: 4000\n  pixelHeight: 3000\n"
+        return ""
+
+    monkeypatch.setattr(
+        "microgallery.ingest.shutil.which", lambda name: "/usr/bin/sips"
+    )
+    monkeypatch.setattr(
+        ImageConverter, "_run_command", staticmethod(fake_run)
+    )
+    monkeypatch.setattr(
+        ImageConverter,
+        "_open_generated_image",
+        staticmethod(lambda path: Image.new("RGB", (320, 240))),
+    )
+
+    image, target = converter._load_external_with_sips(source, tmp_path)
+
+    assert image.size == (320, 240)
+    assert target == (240, 180)
+    index = commands[1].index("--resampleHeightWidth")
+    assert commands[1][index + 1 : index + 3] == ["240", "320"]
+
+
 def test_sips_resizes_percentage_targets(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
