@@ -5,10 +5,10 @@ from __future__ import annotations
 import glob
 import logging
 import os
-from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from pathlib import Path
+from types import TracebackType
 from typing import TypeVar
 
 import click
@@ -29,138 +29,190 @@ from .resize import ResizeError, ResizeSpec
 ConfigT = TypeVar("ConfigT")
 
 
+class ProgressLog:
+    """Context manager emitting microgallery INFO logs to stderr."""
+
+    def __enter__(self) -> ProgressLog:
+        self.logger = logging.getLogger("microgallery")
+        self.handler = logging.StreamHandler()
+        self.handler.setFormatter(logging.Formatter("%(message)s"))
+        self.previous_level = self.logger.level
+        self.previous_propagate = self.logger.propagate
+        self.logger.addHandler(self.handler)
+        self.logger.setLevel(logging.INFO)
+        self.logger.propagate = False
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_value: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        self.logger.removeHandler(self.handler)
+        self.logger.setLevel(self.previous_level)
+        self.logger.propagate = self.previous_propagate
+
+
+class ArchivePatterns:
+    """Expand archive glob patterns to unique archive files."""
+
+    def __init__(self, patterns: Sequence[Path]) -> None:
+        self.patterns = patterns
+
+    def expand(self) -> tuple[Path, ...]:
+        """Expand archive glob patterns and return unique files."""
+        archives: list[Path] = []
+        seen: set[Path] = set()
+        for pattern in self.patterns:
+            # expanduser() resolves ~ via HOME on POSIX and USERPROFILE on Windows.
+            expanded = str(pattern.expanduser())
+            candidates = [expanded]
+            if os.name != "nt" and "\\ " in expanded:
+                # Accept paths copied from POSIX shells with escaped spaces.
+                candidates.append(expanded.replace("\\ ", " "))
+            files: list[Path] = []
+            for candidate in candidates:
+                matches = sorted(
+                    Path(match)
+                    for match in glob.glob(candidate, recursive=True)
+                )
+                files = [match for match in matches if match.is_file()]
+                if files:
+                    break
+            if not files:
+                raise click.BadParameter(
+                    f"no archive files match {pattern}",
+                    param_hint="'ARCHIVES...'",
+                )
+            for path in files:
+                resolved = path.resolve()
+                if resolved not in seen:
+                    seen.add(resolved)
+                    archives.append(path)
+        return tuple(archives)
+
+
+class ConfigSource:
+    """Explicit or discovered ``mgproject.toml`` configuration source."""
+
+    def __init__(self, config_path: Path | None) -> None:
+        self.config_path = config_path
+
+    def path(self, *, required: bool) -> Path | None:
+        """Return the explicit or discovered configuration file path."""
+        if self.config_path is not None:
+            return self.config_path
+        path = discover_config()
+        if path is None and required:
+            raise click.ClickException(
+                f"configuration file not found in {Path.cwd()}; "
+                "run 'microgallery init' first"
+            )
+        return path
+
+    def load(
+        self, loader: Callable[[Path], ConfigT], *, required: bool
+    ) -> ConfigT | None:
+        """Load configuration with the given section loader."""
+        path = self.path(required=required)
+        if path is None:
+            return None
+        try:
+            return loader(path)
+        except ConfigError as exc:
+            raise click.ClickException(str(exc)) from exc
+
+    def ingest(self) -> IngestConfig | None:
+        """Load only the ``[ingest]`` section when configured."""
+        return self.load(ProjectConfig.load_ingest, required=False)
+
+    def index(self) -> IndexConfig | None:
+        """Load only the ``[index]`` section when configured."""
+        return self.load(ProjectConfig.load_index, required=False)
+
+    def project(self) -> ProjectConfig:
+        """Load and validate the complete project configuration."""
+        project = self.load(ProjectConfig.load, required=True)
+        assert project is not None
+        return project
+
+
+class IngestOperation:
+    """Run an ingest configuration and report its results."""
+
+    def __init__(self, config: IngestConfig) -> None:
+        self.config = config
+
+    def execute(self) -> IngestReport:
+        """Ingest configured archives, report results, and fail on errors."""
+        report = self.ingest()
+        self.report(report)
+        return report
+
+    def ingest(self) -> IngestReport:
+        """Run an ingest operation for a resolved configuration."""
+        if not self.config.archives:
+            raise click.UsageError(
+                "Missing argument 'ARCHIVES...' and no [ingest].archives "
+                "configured"
+            )
+        try:
+            expanded = ArchivePatterns(self.config.archives).expand()
+            with ProgressLog():
+                return ArchiveIngestor(
+                    self.config.output_dir,
+                    quality=self.config.quality,
+                    lossless=self.config.lossless,
+                    compression=self.config.compression,
+                    resize=self.config.resize,
+                    overwrite=self.config.overwrite,
+                ).ingest(expanded)
+        except (IngestError, OSError) as exc:
+            raise click.ClickException(str(exc)) from exc
+
+    def report(self, report: IngestReport) -> None:
+        """Display ingest results and fail when conversions failed."""
+        click.echo(
+            f"Converted {len(report.converted)} image(s) to "
+            f"{self.config.output_dir}."
+        )
+        if report.skipped:
+            click.echo(f"Skipped {len(report.skipped)} existing image(s).")
+        if not report.converted and not report.skipped and not report.failures:
+            click.echo("No supported images found.")
+        if report.failures:
+            raise click.ClickException(
+                f"Failed to convert {len(report.failures)} image(s)."
+            )
+
+
+class IndexOperation:
+    """Build an HTML gallery from a resolved index configuration."""
+
+    def __init__(self, config: IndexConfig) -> None:
+        self.config = config
+
+    def execute(self) -> Path:
+        """Build the gallery, print its location, and return its path."""
+        if self.config.folder is None:
+            raise click.UsageError(
+                "Missing argument 'FOLDER' and no [index].folder configured"
+            )
+        try:
+            target = build_gallery(
+                self.config.folder, self.config.gallery_settings()
+            )
+        except (GalleryBuildError, OSError) as exc:
+            raise click.ClickException(str(exc)) from exc
+        click.echo(f"Created gallery at {target}.")
+        return target
+
+
 @click.group()
 @click.version_option(__version__, prog_name="microgallery")
 def cli() -> None:
     """Create a compact WebP photo gallery."""
-
-
-@contextmanager
-def _log_progress() -> Iterator[None]:
-    """Temporarily emit microgallery INFO logs to stderr."""
-    logger = logging.getLogger("microgallery")
-    handler = logging.StreamHandler()
-    handler.setFormatter(logging.Formatter("%(message)s"))
-    previous_level = logger.level
-    previous_propagate = logger.propagate
-    logger.addHandler(handler)
-    logger.setLevel(logging.INFO)
-    logger.propagate = False
-    try:
-        yield
-    finally:
-        logger.removeHandler(handler)
-        logger.setLevel(previous_level)
-        logger.propagate = previous_propagate
-
-
-def _expand_archive_patterns(patterns: tuple[Path, ...]) -> tuple[Path, ...]:
-    """Expand archive glob patterns and return unique files."""
-    archives: list[Path] = []
-    seen: set[Path] = set()
-    for pattern in patterns:
-        # expanduser() resolves ~ via HOME on POSIX and USERPROFILE on Windows.
-        expanded = str(pattern.expanduser())
-        candidates = [expanded]
-        if os.name != "nt" and "\\ " in expanded:
-            # Accept paths copied from POSIX shells with escaped spaces.
-            candidates.append(expanded.replace("\\ ", " "))
-        files: list[Path] = []
-        for candidate in candidates:
-            matches = sorted(
-                Path(match) for match in glob.glob(candidate, recursive=True)
-            )
-            files = [match for match in matches if match.is_file()]
-            if files:
-                break
-        if not files:
-            raise click.BadParameter(
-                f"no archive files match {pattern}", param_hint="'ARCHIVES...'"
-            )
-        for path in files:
-            resolved = path.resolve()
-            if resolved not in seen:
-                seen.add(resolved)
-                archives.append(path)
-    return tuple(archives)
-
-
-def _resolve_config_path(
-    config_path: Path | None, *, required: bool
-) -> Path | None:
-    """Return the explicit or discovered configuration file path."""
-    if config_path is not None:
-        return config_path
-    path = discover_config()
-    if path is None and required:
-        raise click.ClickException(
-            f"configuration file not found in {Path.cwd()}; "
-            "run 'microgallery init' first"
-        )
-    return path
-
-
-def _load_config(
-    loader: Callable[[Path], ConfigT],
-    config_path: Path | None,
-    *,
-    required: bool,
-) -> ConfigT | None:
-    """Load configuration with the given section loader."""
-    path = _resolve_config_path(config_path, required=required)
-    if path is None:
-        return None
-    try:
-        return loader(path)
-    except ConfigError as exc:
-        raise click.ClickException(str(exc)) from exc
-
-
-def _perform_ingest(config: IngestConfig) -> IngestReport:
-    """Run an ingest operation for a fully resolved configuration."""
-    if not config.archives:
-        raise click.UsageError(
-            "Missing argument 'ARCHIVES...' and no [ingest].archives "
-            "configured"
-        )
-    try:
-        expanded = _expand_archive_patterns(config.archives)
-        with _log_progress():
-            return ArchiveIngestor(
-                config.output_dir,
-                quality=config.quality,
-                lossless=config.lossless,
-                compression=config.compression,
-                resize=config.resize,
-                overwrite=config.overwrite,
-            ).ingest(expanded)
-    except (IngestError, OSError) as exc:
-        raise click.ClickException(str(exc)) from exc
-
-
-def _report_ingest(report: IngestReport, output_dir: Path) -> None:
-    """Display ingest results and fail when conversions failed."""
-    click.echo(f"Converted {len(report.converted)} image(s) to {output_dir}.")
-    if report.skipped:
-        click.echo(f"Skipped {len(report.skipped)} existing image(s).")
-    if not report.converted and not report.skipped and not report.failures:
-        click.echo("No supported images found.")
-    if report.failures:
-        raise click.ClickException(
-            f"Failed to convert {len(report.failures)} image(s)."
-        )
-
-
-def _perform_index(config: IndexConfig) -> Path:
-    """Run a gallery index operation for a fully resolved configuration."""
-    if config.folder is None:
-        raise click.UsageError(
-            "Missing argument 'FOLDER' and no [index].folder configured"
-        )
-    try:
-        return build_gallery(config.folder, config.gallery_settings())
-    except (GalleryBuildError, OSError) as exc:
-        raise click.ClickException(str(exc)) from exc
 
 
 @cli.command()
@@ -236,9 +288,7 @@ def ingest(
     config_path: Path | None,
 ) -> None:
     """Extract images from archives and convert them to WebP."""
-    configured = _load_config(
-        ProjectConfig.load_ingest, config_path, required=False
-    )
+    configured = ConfigSource(config_path).ingest()
     defaults = configured if configured is not None else IngestConfig()
     try:
         resize = (
@@ -259,8 +309,7 @@ def ingest(
         resize=resize,
         overwrite=overwrite if overwrite is not None else defaults.overwrite,
     )
-    report = _perform_ingest(config)
-    _report_ingest(report, config.output_dir)
+    IngestOperation(config).execute()
 
 
 @cli.command()
@@ -316,9 +365,7 @@ def index(
     config_path: Path | None,
 ) -> None:
     """Generate an index.html photo gallery for a folder of images."""
-    configured = _load_config(
-        ProjectConfig.load_index, config_path, required=False
-    )
+    configured = ConfigSource(config_path).index()
     defaults = configured if configured is not None else IndexConfig()
     config = IndexConfig(
         folder=folder if folder is not None else defaults.folder,
@@ -337,8 +384,7 @@ def index(
             footer_text if footer_text is not None else defaults.footer_text
         ),
     )
-    target = _perform_index(config)
-    click.echo(f"Created gallery at {target}.")
+    IndexOperation(config).execute()
 
 
 @cli.command()
@@ -350,20 +396,17 @@ def index(
 )
 def process(config_path: Path | None) -> None:
     """Ingest images and generate the gallery using mgproject.toml."""
-    project = _load_config(ProjectConfig.load, config_path, required=True)
-    assert project is not None
+    project = ConfigSource(config_path).project()
     if not project.ingest.archives:
         raise click.ClickException(
             "[ingest].archives must configure at least one archive"
         )
-    report = _perform_ingest(project.ingest)
-    _report_ingest(report, project.ingest.output_dir)
+    IngestOperation(project.ingest).execute()
     # Default the gallery folder to the ingest output when omitted.
     index_config = project.index
     if index_config.folder is None:
         index_config = replace(index_config, folder=project.ingest.output_dir)
-    target = _perform_index(index_config)
-    click.echo(f"Created gallery at {target}.")
+    IndexOperation(index_config).execute()
 
 
 def main() -> None:

@@ -55,6 +55,127 @@ class ConfigError(Exception):
     """Raised when a project configuration file is invalid."""
 
 
+class ConfigTable:
+    """Typed access to one TOML table relative to a configuration folder."""
+
+    def __init__(
+        self, values: dict[str, Any], section: str, base_dir: Path
+    ) -> None:
+        self.values = values
+        self.section = section
+        self.base_dir = base_dir
+
+    @classmethod
+    def from_document(
+        cls, document: dict[str, Any], name: str, base_dir: Path
+    ) -> ConfigTable:
+        """Return the named TOML table or an empty table when absent."""
+        value = document.get(name, {})
+        if not isinstance(value, dict):
+            raise ConfigError(f"[{name}] must be a TOML table")
+        return cls(value, name, base_dir)
+
+    def reject_unknown(self, allowed: set[str]) -> None:
+        """Reject options that microgallery would silently ignore."""
+        unknown = sorted(set(self.values) - allowed)
+        if unknown:
+            joined = ", ".join(unknown)
+            raise ConfigError(
+                f"[{self.section}] has unknown option(s): {joined}"
+            )
+
+    def string(self, key: str, default: str) -> str:
+        """Read a string option with a default."""
+        value = self.values.get(key, default)
+        if not isinstance(value, str):
+            raise ConfigError(f"[{self.section}].{key} must be a string")
+        return value
+
+    def optional_string(self, key: str) -> str | None:
+        """Read an optional string option."""
+        if key not in self.values:
+            return None
+        value = self.values[key]
+        if not isinstance(value, str):
+            raise ConfigError(f"[{self.section}].{key} must be a string")
+        return value
+
+    def boolean(self, key: str, default: bool) -> bool:
+        """Read a boolean option."""
+        value = self.values.get(key, default)
+        if not isinstance(value, bool):
+            raise ConfigError(f"[{self.section}].{key} must be a boolean")
+        return value
+
+    def integer(
+        self, key: str, default: int, minimum: int, maximum: int
+    ) -> int:
+        """Read a bounded integer option."""
+        value = self.values.get(key, default)
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise ConfigError(f"[{self.section}].{key} must be an integer")
+        if not minimum <= value <= maximum:
+            raise ConfigError(
+                f"[{self.section}].{key} must be between {minimum} and "
+                f"{maximum}"
+            )
+        return value
+
+    def paths(self, key: str) -> tuple[Path, ...]:
+        """Read an optional array of string paths."""
+        values = self.values.get(key, [])
+        if not isinstance(values, list) or not all(
+            isinstance(item, str) for item in values
+        ):
+            raise ConfigError(
+                f"[{self.section}].{key} must be an array of strings"
+            )
+        return tuple(self.resolve_path(item) for item in values)
+
+    def path(self, key: str, default: str) -> Path:
+        """Read a path option resolved relative to the configuration file."""
+        return self.resolve_path(self.string(key, default))
+
+    def resolve_path(self, value: str) -> Path:
+        """Resolve a configured path relative to the configuration file."""
+        path = Path(value).expanduser()
+        return path if path.is_absolute() else self.base_dir / path
+
+
+class ConfigFile:
+    """A read TOML project configuration document."""
+
+    def __init__(self, path: Path, document: dict[str, Any]) -> None:
+        self.path = path
+        self.document = document
+        self.base_dir = path.resolve().parent
+
+    @classmethod
+    def read(cls, path: Path) -> ConfigFile:
+        """Read and parse a project configuration file."""
+        try:
+            document = tomllib.loads(path.read_text(encoding="utf-8"))
+        except FileNotFoundError as exc:
+            raise ConfigError(f"configuration file not found: {path}") from exc
+        except OSError as exc:
+            raise ConfigError(
+                f"cannot read configuration file {path}: {exc}"
+            ) from exc
+        except tomllib.TOMLDecodeError as exc:
+            raise ConfigError(
+                f"invalid TOML in configuration file {path}: {exc}"
+            ) from exc
+        if not isinstance(document, dict):
+            raise ConfigError("configuration must be a TOML table")
+        return cls(path, document)
+
+    def table(self, name: str) -> ConfigTable:
+        """Return a typed table for one configuration section."""
+        return ConfigTable.from_document(
+            self.document, name, self.base_dir
+        )
+
+
 @dataclass(frozen=True)
 class IngestConfig:
     """Settings for an ingest operation."""
@@ -66,6 +187,39 @@ class IngestConfig:
     compression: int = 4
     resize: ResizeSpec | None = None
     overwrite: bool = False
+
+    @classmethod
+    def from_table(cls, table: ConfigTable) -> IngestConfig:
+        """Build ingest settings from an ``[ingest]`` configuration table."""
+        table.reject_unknown(
+            {
+                "archives",
+                "output",
+                "quality",
+                "lossless",
+                "compression",
+                "resize",
+                "overwrite",
+            }
+        )
+        resize_expression = table.optional_string("resize")
+        try:
+            resize = (
+                ResizeSpec.parse(resize_expression)
+                if resize_expression is not None
+                else None
+            )
+        except ResizeError as exc:
+            raise ConfigError(f"[{table.section}].resize: {exc}") from exc
+        return cls(
+            archives=table.paths("archives"),
+            output_dir=table.path("output", "webp"),
+            quality=table.integer("quality", 85, 1, 100),
+            lossless=table.boolean("lossless", False),
+            compression=table.integer("compression", 4, 0, 6),
+            resize=resize,
+            overwrite=table.boolean("overwrite", False),
+        )
 
 
 @dataclass(frozen=True)
@@ -79,6 +233,33 @@ class IndexConfig:
     window_title: str | None = None
     gallery_title: str | None = None
     footer_text: str | None = None
+
+    @classmethod
+    def from_table(cls, table: ConfigTable) -> IndexConfig:
+        """Build index settings from an ``[index]`` configuration table."""
+        table.reject_unknown(
+            {
+                "folder",
+                "filename",
+                "columns",
+                "clickable",
+                "window_title",
+                "gallery_title",
+                "footer_text",
+            }
+        )
+        folder = table.optional_string("folder")
+        return cls(
+            folder=table.resolve_path(folder) if folder is not None else None,
+            filename=table.string("filename", GalleryDefaults.filename),
+            columns=table.integer(
+                "columns", GalleryDefaults.columns, 1, 4
+            ),
+            clickable=table.boolean("clickable", GalleryDefaults.clickable),
+            window_title=table.optional_string("window_title"),
+            gallery_title=table.optional_string("gallery_title"),
+            footer_text=table.optional_string("footer_text"),
+        )
 
     def gallery_settings(self) -> GallerySettings:
         """Convert this configuration to gallery-maker settings."""
@@ -102,42 +283,23 @@ class ProjectConfig:
     @classmethod
     def load(cls, path: Path) -> ProjectConfig:
         """Read and validate both sections of a project configuration file."""
-        document, base_dir = cls._read(path)
+        config_file = ConfigFile.read(path)
         return cls(
-            ingest=_parse_ingest(_section(document, "ingest"), base_dir),
-            index=_parse_index(_section(document, "index"), base_dir),
+            ingest=IngestConfig.from_table(config_file.table("ingest")),
+            index=IndexConfig.from_table(config_file.table("index")),
         )
 
     @classmethod
     def load_ingest(cls, path: Path) -> IngestConfig:
         """Read and validate only the ``[ingest]`` section."""
-        document, base_dir = cls._read(path)
-        return _parse_ingest(_section(document, "ingest"), base_dir)
+        config_file = ConfigFile.read(path)
+        return IngestConfig.from_table(config_file.table("ingest"))
 
     @classmethod
     def load_index(cls, path: Path) -> IndexConfig:
         """Read and validate only the ``[index]`` section."""
-        document, base_dir = cls._read(path)
-        return _parse_index(_section(document, "index"), base_dir)
-
-    @staticmethod
-    def _read(path: Path) -> tuple[dict[str, Any], Path]:
-        """Read a configuration document and its base directory."""
-        try:
-            document = tomllib.loads(path.read_text(encoding="utf-8"))
-        except FileNotFoundError as exc:
-            raise ConfigError(f"configuration file not found: {path}") from exc
-        except OSError as exc:
-            raise ConfigError(
-                f"cannot read configuration file {path}: {exc}"
-            ) from exc
-        except tomllib.TOMLDecodeError as exc:
-            raise ConfigError(
-                f"invalid TOML in configuration file {path}: {exc}"
-            ) from exc
-        if not isinstance(document, dict):
-            raise ConfigError("configuration must be a TOML table")
-        return document, path.resolve().parent
+        config_file = ConfigFile.read(path)
+        return IndexConfig.from_table(config_file.table("index"))
 
     @classmethod
     def write_blueprint(cls, path: Path) -> Path:
@@ -157,159 +319,3 @@ def discover_config(directory: Path | None = None) -> Path | None:
     """Return the default configuration file in a directory, if present."""
     path = (directory or Path.cwd()) / CONFIG_FILENAME
     return path if path.is_file() else None
-
-
-def _section(document: dict[str, Any], name: str) -> dict[str, Any]:
-    """Return a named TOML table or an empty mapping."""
-    value = document.get(name, {})
-    if not isinstance(value, dict):
-        raise ConfigError(f"[{name}] must be a TOML table")
-    return value
-
-
-def _parse_ingest(table: dict[str, Any], base_dir: Path) -> IngestConfig:
-    """Parse the ``[ingest]`` table."""
-    _reject_unknown_keys(
-        table,
-        {
-            "archives",
-            "output",
-            "quality",
-            "lossless",
-            "compression",
-            "resize",
-            "overwrite",
-        },
-        "ingest",
-    )
-    archives_value = table.get("archives", [])
-    if not isinstance(archives_value, list) or not all(
-        isinstance(item, str) for item in archives_value
-    ):
-        raise ConfigError("[ingest].archives must be an array of strings")
-    archives = tuple(_resolve_path(base_dir, value) for value in archives_value)
-    resize_expression = _optional_string(table, "resize", "ingest")
-    try:
-        resize = (
-            ResizeSpec.parse(resize_expression)
-            if resize_expression is not None
-            else None
-        )
-    except ResizeError as exc:
-        raise ConfigError(f"[ingest].resize: {exc}") from exc
-    return IngestConfig(
-        archives=archives,
-        output_dir=_resolve_path(
-            base_dir,
-            _string(table, "output", "webp", "ingest"),
-        ),
-        quality=_integer(table, "quality", 85, 1, 100, "ingest"),
-        lossless=_boolean(table, "lossless", False, "ingest"),
-        compression=_integer(table, "compression", 4, 0, 6, "ingest"),
-        resize=resize,
-        overwrite=_boolean(table, "overwrite", False, "ingest"),
-    )
-
-
-def _parse_index(table: dict[str, Any], base_dir: Path) -> IndexConfig:
-    """Parse the ``[index]`` table."""
-    _reject_unknown_keys(
-        table,
-        {
-            "folder",
-            "filename",
-            "columns",
-            "clickable",
-            "window_title",
-            "gallery_title",
-            "footer_text",
-        },
-        "index",
-    )
-    folder_value = _optional_string(table, "folder", "index")
-    return IndexConfig(
-        folder=(
-            _resolve_path(base_dir, folder_value)
-            if folder_value is not None
-            else None
-        ),
-        filename=_string(
-            table, "filename", GalleryDefaults.filename, "index"
-        ),
-        columns=_integer(
-            table, "columns", GalleryDefaults.columns, 1, 4, "index"
-        ),
-        clickable=_boolean(
-            table, "clickable", GalleryDefaults.clickable, "index"
-        ),
-        window_title=_optional_string(table, "window_title", "index"),
-        gallery_title=_optional_string(table, "gallery_title", "index"),
-        footer_text=_optional_string(table, "footer_text", "index"),
-    )
-
-
-def _reject_unknown_keys(
-    table: dict[str, Any], allowed: set[str], section: str
-) -> None:
-    """Reject options that microgallery would silently ignore."""
-    unknown = sorted(set(table) - allowed)
-    if unknown:
-        joined = ", ".join(unknown)
-        raise ConfigError(f"[{section}] has unknown option(s): {joined}")
-
-
-def _string(
-    table: dict[str, Any], key: str, default: str, section: str
-) -> str:
-    """Read a required string option with a default."""
-    value = table.get(key, default)
-    if not isinstance(value, str):
-        raise ConfigError(f"[{section}].{key} must be a string")
-    return value
-
-
-def _optional_string(
-    table: dict[str, Any], key: str, section: str
-) -> str | None:
-    """Read an optional string option."""
-    if key not in table:
-        return None
-    value = table[key]
-    if not isinstance(value, str):
-        raise ConfigError(f"[{section}].{key} must be a string")
-    return value
-
-
-def _boolean(
-    table: dict[str, Any], key: str, default: bool, section: str
-) -> bool:
-    """Read a boolean option."""
-    value = table.get(key, default)
-    if not isinstance(value, bool):
-        raise ConfigError(f"[{section}].{key} must be a boolean")
-    return value
-
-
-def _integer(
-    table: dict[str, Any],
-    key: str,
-    default: int,
-    minimum: int,
-    maximum: int,
-    section: str,
-) -> int:
-    """Read a bounded integer option."""
-    value = table.get(key, default)
-    if isinstance(value, bool) or not isinstance(value, int):
-        raise ConfigError(f"[{section}].{key} must be an integer")
-    if not minimum <= value <= maximum:
-        raise ConfigError(
-            f"[{section}].{key} must be between {minimum} and {maximum}"
-        )
-    return value
-
-
-def _resolve_path(base_dir: Path, value: str) -> Path:
-    """Resolve a configured path relative to the configuration file."""
-    path = Path(value).expanduser()
-    return path if path.is_absolute() else base_dir / path
