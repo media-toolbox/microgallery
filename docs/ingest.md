@@ -90,10 +90,11 @@ generation is skipped as well.
 
 ## Ingest statistics
 
-Each non-dry-run ingest appends a record to `mgingest.toml` in the project
-directory (the working directory, or the directory containing an explicit
-`--config` file). Existing records are preserved. Generated WebP size and item
-counts reflect the full output folder after the operation.
+Each non-dry-run ingest appends a record to `mgingest.toml` in the current
+working directory. Existing records are preserved. Generated WebP size and item
+counts reflect the full output folder after the operation. If the current
+working directory is not writable, microgallery logs a warning and skips
+statistics without failing the ingest.
 
 ```toml
 version = 1

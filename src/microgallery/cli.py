@@ -34,12 +34,20 @@ from .ingest import (
     IngestReport,
 )
 from .resize import ResizeError, ResizeSpec
-from .stats import STATS_FILENAME, IngestStats, StatsError, StatsFile
+from .stats import (
+    STATS_FILENAME,
+    IngestStats,
+    StatsError,
+    StatsFile,
+    StatsWriteError,
+)
 
 ConfigT = TypeVar("ConfigT")
 
 
 LOG_FORMAT = "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+
+logger = logging.getLogger(__name__)
 
 
 class ProgressLogHandler(logging.StreamHandler):
@@ -149,13 +157,8 @@ class ConfigSource:
         return project
 
     def stats_path(self) -> Path:
-        """Return the statistics file path in the project directory."""
-        directory = (
-            self.config_path.resolve().parent
-            if self.config_path is not None
-            else Path.cwd()
-        )
-        return directory / STATS_FILENAME
+        """Return the statistics file path in the current working directory."""
+        return Path.cwd() / STATS_FILENAME
 
 
 class IngestOperation:
@@ -222,6 +225,14 @@ class IngestOperation:
         duration: float,
     ) -> None:
         """Append metadata about this ingest operation to mgingest.toml."""
+        stats_file = StatsFile(self.stats_path)
+        if not stats_file.is_writable():
+            logger.warning(
+                "Current working directory %s is not writable; "
+                "skipping ingest statistics.",
+                self.stats_path.parent,
+            )
+            return
         try:
             input_size = sum(
                 path.stat().st_size
@@ -258,7 +269,13 @@ class IngestOperation:
                 compression=self.config.compression,
                 overwrite=self.config.overwrite,
             )
-            StatsFile(self.stats_path).append(stats)
+            stats_file.append(stats)
+        except StatsWriteError as exc:
+            logger.warning(
+                "Cannot write ingest statistics to %s: %s; skipping.",
+                self.stats_path,
+                exc,
+            )
         except (OSError, StatsError) as exc:
             raise click.ClickException(str(exc)) from exc
 

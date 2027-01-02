@@ -117,8 +117,10 @@ def test_ingest_appends_statistics_records(tmp_path: Path) -> None:
     )
 
 
-def test_process_records_statistics_next_to_config(tmp_path: Path) -> None:
-    """process writes mgingest.toml beside the selected mgproject.toml."""
+def test_process_records_statistics_in_working_directory(
+    tmp_path: Path,
+) -> None:
+    """process writes mgingest.toml in the current working directory."""
     project = tmp_path / "project"
     project.mkdir()
     make_archive(project / "pics.zip", {"photo.jpg": make_image()})
@@ -138,7 +140,8 @@ folder = "webp"
     result = CliRunner().invoke(cli, ["process", "--config", str(config)])
 
     assert result.exit_code == 0, result.output
-    assert (project / STATS_FILENAME).is_file()
+    assert (tmp_path / STATS_FILENAME).is_file()
+    assert not (project / STATS_FILENAME).exists()
     assert (project / "webp" / "index.html").is_file()
 
 
@@ -166,3 +169,23 @@ def test_ingest_reports_invalid_statistics_file(tmp_path: Path) -> None:
 
     assert result.exit_code != 0
     assert "invalid TOML in statistics file" in result.output
+
+
+def test_ingest_skips_statistics_when_cwd_not_writable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An unwritable working directory logs a warning and skips statistics."""
+    archive = make_archive(tmp_path / "pics.zip", {"photo.jpg": make_image()})
+    output = tmp_path / "webp"
+    monkeypatch.setattr(
+        "microgallery.stats.StatsFile.is_writable", lambda self: False
+    )
+
+    result = CliRunner().invoke(
+        cli, ["ingest", "-o", str(output), str(archive)]
+    )
+
+    assert result.exit_code == 0, result.output
+    assert "is not writable; skipping ingest statistics." in result.output
+    assert not (tmp_path / STATS_FILENAME).exists()
+    assert (output / "pics-photo.webp").is_file()

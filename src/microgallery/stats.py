@@ -22,6 +22,10 @@ class StatsError(Exception):
     """Raised when ingest statistics cannot be read or written."""
 
 
+class StatsWriteError(StatsError):
+    """Raised when the statistics file cannot be written."""
+
+
 @dataclass(frozen=True)
 class IngestStats:
     """Metadata captured for one ingest operation."""
@@ -72,6 +76,27 @@ class StatsFile:
 
     def __init__(self, path: Path) -> None:
         self.path = path
+
+    def is_writable(self) -> bool:
+        """Return whether the statistics directory can accept a new file."""
+        directory = self.path.parent
+        if not directory.is_dir() or not os.access(directory, os.W_OK):
+            return False
+        probe: Path | None = None
+        try:
+            fd, name = tempfile.mkstemp(
+                prefix=f".{self.path.name}.",
+                suffix=".check",
+                dir=directory,
+            )
+            os.close(fd)
+            probe = Path(name)
+            return True
+        except OSError:
+            return False
+        finally:
+            if probe is not None:
+                probe.unlink(missing_ok=True)
 
     def append(self, stats: IngestStats) -> None:
         """Append one ingest operation record to the statistics file."""
@@ -130,6 +155,6 @@ class StatsFile:
         except OSError as exc:
             if temporary is not None:
                 temporary.unlink(missing_ok=True)
-            raise StatsError(
+            raise StatsWriteError(
                 f"cannot write statistics file {self.path}: {exc}"
             ) from exc
