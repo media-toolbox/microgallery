@@ -32,9 +32,12 @@ inside `outer.zip` becomes `outer-inner-photo.webp`. Single-file compression
 wrappers (`.gz`, `.bz2`, `.xz`) do not add a name segment, so `photo.jpg.gz`
 inside `outer.zip` becomes `outer-photo.webp`.
 
-Standard formats are decoded with Pillow. RAW and HEIC/HEIF images use `rawpy`
-when installed, otherwise macOS `sips` or ImageMagick. PDF files are converted
-with `pdf2image` and poppler; their first-page handling follows
+Standard formats are decoded with Pillow. RAW and HEIC/HEIF images use
+ImageMagick when available to apply EXIF orientation, resize, and encode WebP in
+a single operation. If ImageMagick is unavailable or cannot decode the input,
+microgallery falls back to `rawpy` when installed, otherwise macOS `sips` or
+ImageMagick decode followed by Pillow resizing and encoding. PDF files are
+converted with `pdf2image` and poppler; their first-page handling follows
 `gallery-maker`'s `fix_images()` implementation in `vedranaa/gallery_maker`.
 EXIF orientation is applied before resizing and conversion.
 
