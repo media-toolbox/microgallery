@@ -26,6 +26,8 @@ classifiers = [
 dependencies = [
   "click>=8.1",
   "gallery-maker",
+  "pdf2image>=1.17",
+  "pillow>=11",
 ]
 
 [project.scripts]
@@ -42,6 +44,5 @@ gallery-maker = { git = "https://github.com/media-toolbox/gallery-maker.git", re
 
 [dependency-groups]
 dev = [
-  "pillow>=11",
   "pytest>=8",
 ]
