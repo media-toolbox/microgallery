@@ -1,17 +1,24 @@
-"""Ingest images from ZIP archives into a WebP folder."""
+"""Ingest images from archives into a WebP folder."""
 
 from __future__ import annotations
 
+import bz2
+import gzip
 import io
 import logging
+import lzma
 import os
 import shutil
 import subprocess
+import tarfile
 import tempfile
 import zipfile
-from collections.abc import Sequence
+from abc import ABC, abstractmethod
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import BinaryIO
 
 from PIL import ExifTags, Image, ImageOps
 
@@ -520,8 +527,228 @@ class ImageConverter:
             raise RuntimeError(f"cannot open decoded image: {exc}") from exc
 
 
+@dataclass(frozen=True)
+class ArchiveEntry:
+    """A regular file found inside an archive."""
+
+    name: str
+    data: bytes
+
+
+class ArchiveReader(ABC):
+    """Read regular files from one archive container."""
+
+    def __init__(self, filename: str, source: Path | bytes) -> None:
+        self.filename = filename
+        self.source = source
+
+    @classmethod
+    @abstractmethod
+    def matches(cls, filename: str) -> bool:
+        """Return whether this reader handles the archive filename."""
+
+    @abstractmethod
+    def iter_files(
+        self, accept: Callable[[str], bool]
+    ) -> Iterator[ArchiveEntry]:
+        """Yield accepted regular files from the archive."""
+
+    @contextmanager
+    def binary_stream(self) -> Iterator[BinaryIO]:
+        """Open the archive source without buffering path-backed archives."""
+        if isinstance(self.source, Path):
+            with self.source.open("rb") as stream:
+                yield stream
+        else:
+            with io.BytesIO(self.source) as stream:
+                yield stream
+
+    @staticmethod
+    def _should_process(name: str, accept: Callable[[str], bool]) -> bool:
+        """Skip macOS metadata, hidden files, and unaccepted paths."""
+        path = Path(name)
+        if "__MACOSX" in path.parts or path.name.startswith("."):
+            return False
+        return accept(name)
+
+
+class TarArchiveReader(ArchiveReader):
+    """Read plain and compressed tar archives."""
+
+    suffixes = (
+        ".tar.gz",
+        ".tar.bz2",
+        ".tar.xz",
+        ".tgz",
+        ".tbz2",
+        ".tbz",
+        ".txz",
+        ".tar",
+    )
+
+    @classmethod
+    def matches(cls, filename: str) -> bool:
+        """Return whether the filename uses a tar archive suffix."""
+        lower = filename.lower()
+        return any(lower.endswith(suffix) for suffix in cls.suffixes)
+
+    def iter_files(
+        self, accept: Callable[[str], bool]
+    ) -> Iterator[ArchiveEntry]:
+        """Yield accepted regular tar members."""
+        with self.binary_stream() as stream, tarfile.open(
+            fileobj=stream, mode="r:*"
+        ) as bundle:
+            members = sorted(bundle.getmembers(), key=lambda item: item.name)
+            for member in members:
+                if not member.isfile():
+                    continue
+                if not self._should_process(member.name, accept):
+                    continue
+                extracted = bundle.extractfile(member)
+                if extracted is None:
+                    continue
+                yield ArchiveEntry(member.name, extracted.read())
+
+
+class ZipArchiveReader(ArchiveReader):
+    """Read ZIP archives."""
+
+    @classmethod
+    def matches(cls, filename: str) -> bool:
+        """Return whether the filename uses the ZIP suffix."""
+        return filename.lower().endswith(".zip")
+
+    def iter_files(
+        self, accept: Callable[[str], bool]
+    ) -> Iterator[ArchiveEntry]:
+        """Yield accepted regular ZIP members."""
+        with self.binary_stream() as stream, zipfile.ZipFile(stream) as bundle:
+            members = sorted(bundle.infolist(), key=lambda item: item.filename)
+            for member in members:
+                if member.is_dir():
+                    continue
+                if not self._should_process(member.filename, accept):
+                    continue
+                yield ArchiveEntry(member.filename, bundle.read(member))
+
+
+class SingleFileArchiveReader(ArchiveReader):
+    """Read a single compressed file such as ``photo.jpg.gz``."""
+
+    suffix = ""
+
+    @classmethod
+    def matches(cls, filename: str) -> bool:
+        """Return whether the filename ends with the compression suffix."""
+        return filename.lower().endswith(cls.suffix)
+
+    @abstractmethod
+    def _decompress(self, data: bytes) -> bytes:
+        """Return decompressed content."""
+
+    def iter_files(
+        self, accept: Callable[[str], bool]
+    ) -> Iterator[ArchiveEntry]:
+        """Yield the contained file under its decompressed name."""
+        name = self.filename[: -len(self.suffix)]
+        if not self._should_process(name, accept):
+            return
+        with self.binary_stream() as stream:
+            yield ArchiveEntry(name, self._decompress(stream.read()))
+
+
+class GzipArchiveReader(SingleFileArchiveReader):
+    """Read gzip-compressed single files."""
+
+    suffix = ".gz"
+
+    def _decompress(self, data: bytes) -> bytes:
+        """Decompress gzip data."""
+        with gzip.GzipFile(fileobj=io.BytesIO(data)) as stream:
+            return stream.read()
+
+
+class Bzip2ArchiveReader(SingleFileArchiveReader):
+    """Read bzip2-compressed single files."""
+
+    suffix = ".bz2"
+
+    def _decompress(self, data: bytes) -> bytes:
+        """Decompress bzip2 data."""
+        return bz2.decompress(data)
+
+
+class XzArchiveReader(SingleFileArchiveReader):
+    """Read xz-compressed single files."""
+
+    suffix = ".xz"
+
+    def _decompress(self, data: bytes) -> bytes:
+        """Decompress xz data."""
+        return lzma.decompress(data)
+
+
+# Tar is checked before single-file decompressors so .tar.gz uses tarfile.
+ARCHIVE_READERS: tuple[type[ArchiveReader], ...] = (
+    TarArchiveReader,
+    ZipArchiveReader,
+    GzipArchiveReader,
+    Bzip2ArchiveReader,
+    XzArchiveReader,
+)
+ARCHIVE_SUFFIXES = (
+    ".tar.gz",
+    ".tar.bz2",
+    ".tar.xz",
+    ".tgz",
+    ".tbz2",
+    ".tbz",
+    ".txz",
+    ".tar",
+    ".zip",
+    ".bz2",
+    ".gz",
+    ".xz",
+)
+MAX_ARCHIVE_DEPTH = 16
+
+
+def is_archive_name(filename: str) -> bool:
+    """Return whether a filename names a supported archive format."""
+    return any(reader.matches(filename) for reader in ARCHIVE_READERS)
+
+
+def open_archive(
+    filename: str, source: Path | bytes
+) -> ArchiveReader | None:
+    """Create a reader for an archive path or in-memory archive bytes."""
+    for reader in ARCHIVE_READERS:
+        if reader.matches(filename):
+            return reader(filename, source)
+    return None
+
+
+def archive_stem(filename: str) -> str:
+    """Return the archive basename without compound archive suffixes."""
+    name = Path(filename).name
+    lower = name.lower()
+    for suffix in ARCHIVE_SUFFIXES:
+        if lower.endswith(suffix) and len(name) > len(suffix):
+            return name[: -len(suffix)]
+    return Path(name).stem
+
+
+def is_image_name(filename: str) -> bool:
+    """Return whether an archive member name is a supported image."""
+    path = Path(filename)
+    if "__MACOSX" in path.parts or path.name.startswith("."):
+        return False
+    return path.suffix.lower() in IMAGE_EXTENSIONS
+
+
 class ArchiveIngestor:
-    """Extract images from ZIP archives and convert them to WebP."""
+    """Extract images from archives and convert them to WebP."""
 
     def __init__(
         self,
@@ -542,17 +769,20 @@ class ArchiveIngestor:
         )
 
     def ingest(self, archives: Sequence[Path]) -> IngestReport:
-        """Ingest all images from the given ZIP archives."""
+        """Ingest all images from the given archives recursively."""
         report = IngestReport()
         self.output_dir.mkdir(parents=True, exist_ok=True)
         used_stems: set[str] = set()
+        archive_count = 0
 
         for archive in archives:
-            self._ingest_archive(archive, report, used_stems)
+            archive_count += self._ingest_archive(
+                archive, report, used_stems
+            )
 
         logger.info(
             "Processed %d archive(s): %d converted, %d skipped, %d failed.",
-            len(archives),
+            archive_count,
             len(report.converted),
             len(report.skipped),
             len(report.failures),
@@ -561,36 +791,100 @@ class ArchiveIngestor:
 
     def _ingest_archive(
         self, archive: Path, report: IngestReport, used_stems: set[str]
-    ) -> None:
-        """Ingest all candidate images from one archive."""
+    ) -> int:
+        """Ingest all candidate files from one top-level archive."""
         logger.info("Reading archive %s", archive)
+        reader = open_archive(archive.name, archive)
+        if reader is None:
+            raise IngestError(
+                f"cannot read archive {archive}: unsupported archive format"
+            )
+        prefix: tuple[str, ...] = ()
+        if not isinstance(reader, SingleFileArchiveReader):
+            prefix = (archive_stem(archive.name),)
         try:
-            with zipfile.ZipFile(archive) as bundle:
-                members = sorted(bundle.infolist(), key=lambda item: item.filename)
-                for member in members:
-                    if not self._is_candidate(member):
-                        logger.debug(
-                            "Skipping archive member %s:%s", archive, member.filename
-                        )
-                        continue
-                    self._ingest_member(
-                        archive, member, bundle, report, used_stems
-                    )
-        except (OSError, zipfile.BadZipFile) as exc:
-            logger.error("Cannot read archive %s: %s", archive, exc)
+            return self._ingest_reader(
+                str(archive), reader, prefix, report, used_stems, depth=0
+            )
+        except IngestError:
+            raise
+        except Exception as exc:
             raise IngestError(f"cannot read archive {archive}: {exc}") from exc
 
-    def _ingest_member(
+    def _ingest_reader(
         self,
-        archive: Path,
-        member: zipfile.ZipInfo,
-        bundle: zipfile.ZipFile,
+        display: str,
+        reader: ArchiveReader,
+        prefix: tuple[str, ...],
+        report: IngestReport,
+        used_stems: set[str],
+        depth: int,
+    ) -> int:
+        """Process images and nested archives from an open archive reader."""
+        archive_count = 1
+
+        def accept(name: str) -> bool:
+            return is_image_name(name) or is_archive_name(name)
+
+        for entry in reader.iter_files(accept):
+            if is_archive_name(entry.name):
+                if depth >= MAX_ARCHIVE_DEPTH:
+                    logger.warning(
+                        "Skipping archive nested too deeply: %s:%s",
+                        display,
+                        entry.name,
+                    )
+                    continue
+                archive_count += self._ingest_nested_archive(
+                    display, entry, prefix, report, used_stems, depth
+                )
+            elif is_image_name(entry.name):
+                self._ingest_image(display, entry, prefix, report, used_stems)
+        return archive_count
+
+    def _ingest_nested_archive(
+        self,
+        parent_display: str,
+        entry: ArchiveEntry,
+        prefix: tuple[str, ...],
+        report: IngestReport,
+        used_stems: set[str],
+        depth: int,
+    ) -> int:
+        """Process a nested archive and return the archive count."""
+        nested_display = f"{parent_display}:{entry.name}"
+        reader = open_archive(Path(entry.name).name, entry.data)
+        if reader is None:
+            return 0
+        nested_prefix = prefix
+        if not isinstance(reader, SingleFileArchiveReader):
+            nested_prefix = prefix + (archive_stem(entry.name),)
+        logger.info("Reading archive %s", nested_display)
+        try:
+            return self._ingest_reader(
+                nested_display,
+                reader,
+                nested_prefix,
+                report,
+                used_stems,
+                depth=depth + 1,
+            )
+        except Exception as exc:
+            logger.warning("Cannot read archive %s: %s", nested_display, exc)
+            report.failures.append(IngestFailure(nested_display, str(exc)))
+            return 0
+
+    def _ingest_image(
+        self,
+        display: str,
+        entry: ArchiveEntry,
+        prefix: tuple[str, ...],
         report: IngestReport,
         used_stems: set[str],
     ) -> None:
-        """Convert one archive member and write it to the output folder."""
-        source = f"{archive}:{member.filename}"
-        base_stem = f"{Path(archive).stem}-{Path(member.filename).stem}"
+        """Convert one archived image and write it to the output folder."""
+        source = f"{display}:{entry.name}"
+        base_stem = "-".join((*prefix, Path(entry.name).stem))
         stem = self._unique_stem(base_stem, used_stems)
         target = self.output_dir / f"{stem}.webp"
         if not self.overwrite and target.exists():
@@ -599,9 +893,8 @@ class ArchiveIngestor:
             return
         try:
             logger.info("Converting %s", source)
-            data = bundle.read(member)
             content = self.converter.convert(
-                data, Path(member.filename).suffix.lower()
+                entry.data, Path(entry.name).suffix.lower()
             )
             self._write_atomic(target, content)
             report.converted.append(target)
@@ -637,16 +930,6 @@ class ArchiveIngestor:
             return 0o666 & ~current_umask
 
     @staticmethod
-    def _is_candidate(member: zipfile.ZipInfo) -> bool:
-        """Return whether a ZIP member is an image that should be ingested."""
-        if member.is_dir():
-            return False
-        path = Path(member.filename)
-        if "__MACOSX" in path.parts or path.name.startswith("."):
-            return False
-        return path.suffix.lower() in IMAGE_EXTENSIONS
-
-    @staticmethod
     def _unique_stem(stem: str, used: set[str]) -> str:
         """Return a case-insensitive unique output stem."""
         base = stem.strip() or "image"
@@ -668,7 +951,7 @@ def ingest_archives(
     resize: ResizeSpec | None = None,
     overwrite: bool = False,
 ) -> IngestReport:
-    """Extract images from ZIP archives and convert them to WebP."""
+    """Extract images from archives and convert them to WebP."""
     return ArchiveIngestor(
         output_dir,
         quality=quality,

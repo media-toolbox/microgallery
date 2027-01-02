@@ -7,7 +7,7 @@ single static `index.html`.
 
 ## Features
 
-- Ingest JPG, PNG, TIFF, WebP, RAW, HEIC/HEIF, and PDF files from ZIP archives.
+- Ingest JPG, PNG, TIFF, WebP, RAW, HEIC/HEIF, and PDF files from ZIP, tar, and compressed archives, including nested archives.
 - Resize proportionally and choose lossy or lossless WebP compression.
 - Generate a responsive HTML gallery with `gallery-maker`.
 - Runs on Linux, macOS, and Windows.
