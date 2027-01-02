@@ -9,10 +9,19 @@ from pathlib import Path
 import galmak
 
 SUPPORTED_EXTENSIONS = frozenset({".gif", ".jpeg", ".jpg", ".png", ".webp"})
+GITHUB_REPOSITORY_URL = "https://github.com/media-toolbox/microgallery"
 
 
 class GalleryBuildError(Exception):
     """Raised when a gallery cannot be generated."""
+
+
+class GalleryDefaults:
+    """Single source of truth for default gallery presentation."""
+
+    footer_text = (
+        f'Made with <a href="{GITHUB_REPOSITORY_URL}">microgallery</a>.'
+    )
 
 
 @dataclass(frozen=True)
@@ -24,12 +33,18 @@ class GallerySettings:
     clickable: bool = True
     window_title: str = "Gallery"
     gallery_title: str = "MY GALLERY"
-    footer_text: str = "Made with microgallery."
+    footer_text: str | None = None
 
 
 def build_gallery(folder: Path, settings: GallerySettings | None = None) -> Path:
     """Generate an HTML gallery for images in a folder and return its path."""
     options = settings or GallerySettings()
+    defaults = GalleryDefaults()
+    footer_text = (
+        options.footer_text
+        if options.footer_text is not None
+        else defaults.footer_text
+    )
     photos_folder = folder.resolve()
     if not photos_folder.is_dir():
         raise GalleryBuildError(f"photo folder does not exist: {folder}")
@@ -44,7 +59,7 @@ def build_gallery(folder: Path, settings: GallerySettings | None = None) -> Path
         filename=options.filename,
         window_title=options.window_title,
         gallery_title=options.gallery_title,
-        footer_text=options.footer_text,
+        footer_text=footer_text,
     )
     target = photos_folder / options.filename
     if not target.is_file():

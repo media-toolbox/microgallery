@@ -201,9 +201,7 @@ def ingest(
 )
 @click.option(
     "--footer-text",
-    default="Made with microgallery.",
-    show_default=True,
-    help="Footer text displayed below the gallery.",
+    help="Footer text. Defaults to a linked microgallery credit.",
 )
 def index(
     folder: Path,
@@ -212,7 +210,7 @@ def index(
     clickable: bool,
     window_title: str,
     gallery_title: str,
-    footer_text: str,
+    footer_text: str | None,
 ) -> None:
     """Generate an index.html photo gallery for a folder of images."""
     settings = GallerySettings(

@@ -27,7 +27,10 @@ def test_index_generates_html_for_webp_folder(tmp_path: Path) -> None:
     assert "<!DOCTYPE html>" in html
     assert 'src="photo-a.webp"' in html
     assert 'src="photo-b.webp"' in html
-    assert "Made with microgallery." in html
+    assert (
+        'Made with <a href="https://github.com/media-toolbox/microgallery">'
+        "microgallery</a>." in html
+    )
 
 
 def test_index_applies_custom_settings(tmp_path: Path) -> None:

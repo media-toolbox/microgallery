@@ -130,7 +130,8 @@ uv run microgallery index webp/
 
 The `index` command writes `index.html` into the photo folder. Use
 `--filename`, `--columns`, `--no-clickable`, `--window-title`,
-`--gallery-title`, and `--footer-text` to customize the gallery. The
+`--gallery-title`, and `--footer-text` to customize the gallery. The default
+footer links to the microgallery repository. The
 `gallery-maker` dependency is pinned to the `media-toolbox/gallery-maker` fork
 until WebP support is available upstream.
 
