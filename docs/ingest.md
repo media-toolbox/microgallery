@@ -19,6 +19,14 @@ GIF), PDF files, camera RAW formats (CR2, CR3, NEF, ARW, DNG, RAF, ORF, RW2,
 and others), and HEIC/HEIF images from the archives, converts them to WebP, and
 writes them to the output folder.
 
+Supported archive formats are ZIP (`.zip`), tar (`.tar`), compressed tar
+(`.tar.gz`, `.tgz`, `.tar.bz2`, `.tbz`, `.tbz2`, `.tar.xz`, `.txz`), and
+individually compressed files (`.gz`, `.bz2`, `.xz`). Archives inside archives
+are extracted recursively, so a tarball stored in a ZIP archive or a ZIP
+archive stored in a tarball is processed as well. Each nested archive adds its
+stem to the output name; for example, `photo.jpg` inside `inner.tar` inside
+`outer.zip` becomes `outer-inner-photo.webp`.
+
 Standard formats are decoded with Pillow. RAW and HEIC/HEIF images use `rawpy`
 when installed, otherwise macOS `sips` or ImageMagick. PDF files are converted
 with `pdf2image` and poppler; their first-page handling follows

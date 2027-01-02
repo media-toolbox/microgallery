@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Added
+
+- **Ingest:** Added support for tar, compressed tar, gzip, bzip2, and xz archives, including recursively nested archives.
+
 ## 2027/01/02 v0.0.1
 
 ### Added
