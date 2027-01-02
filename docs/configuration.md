@@ -21,6 +21,7 @@ lossless = false
 compression = 4
 # resize = "25%"
 overwrite = false
+dry_run = false
 
 [index]
 folder = "webp"
@@ -37,7 +38,7 @@ file. A leading `~` expands to the user's home directory. The options match the
 flags of `microgallery ingest` and `microgallery index`:
 
 - `[ingest]`: `archives`, `output`, `quality`, `lossless`, `compression`,
-  `resize`, `overwrite`.
+  `resize`, `overwrite`, `dry_run`.
 - `[index]`: `folder`, `filename`, `columns`, `clickable`, `window_title`,
   `gallery_title`, `footer_text`.
 
