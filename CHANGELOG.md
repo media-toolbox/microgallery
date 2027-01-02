@@ -10,6 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **CLI:** Added the `microgallery` project backbone with a `click` command group and console entrypoint.
+- **Index:** Added the `index` subcommand for generating an `index.html` gallery with `gallery-maker`.
+- **Index:** Linked the default gallery footer to the `gallery-maker` and `microgallery` repositories.
+- **Index:** Derived default gallery titles from the photo folder name.
+- **Index:** Added humanized timestamps to default gallery titles.
 - **Ingest:** Added lossless WebP encoding via `--lossless` and compression tuning via `--compression`.
 - **Ingest:** Added proportional image resizing with `--resize`.
 - **Ingest:** Added the `ingest` subcommand for extracting supported image formats from ZIP archives and converting them to WebP.

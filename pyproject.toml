@@ -25,6 +25,7 @@ classifiers = [
 ]
 dependencies = [
   "click>=8.1",
+  "gallery-maker",
   "pdf2image>=1.17",
   "pillow>=11",
 ]
@@ -37,6 +38,9 @@ packages = ["src/microgallery"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.uv.sources]
+gallery-maker = { git = "https://github.com/media-toolbox/gallery-maker.git", rev = "587715b38bb729d73c249563f17865449c2d3ec2" }
 
 [dependency-groups]
 dev = [

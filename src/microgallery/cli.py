@@ -12,6 +12,12 @@ from pathlib import Path
 import click
 
 from . import __version__
+from .index import (
+    GalleryBuildError,
+    GalleryDefaults,
+    GallerySettings,
+    build_gallery,
+)
 from .ingest import ArchiveIngestor, IngestError
 from .resize import ResizeError, ResizeSpec
 
@@ -160,6 +166,67 @@ def ingest(
         raise click.ClickException(
             f"Failed to convert {len(report.failures)} image(s)."
         )
+
+
+@cli.command()
+@click.argument(
+    "folder",
+    type=click.Path(exists=True, file_okay=False, readable=True, path_type=Path),
+)
+@click.option(
+    "--filename",
+    default=GalleryDefaults.filename,
+    show_default=True,
+    help="Generated HTML filename inside the photo folder.",
+)
+@click.option(
+    "--columns",
+    type=click.IntRange(1, 4),
+    default=GalleryDefaults.columns,
+    show_default=True,
+    help="Number of columns in the gallery grid.",
+)
+@click.option(
+    "--clickable/--no-clickable",
+    default=GalleryDefaults.clickable,
+    show_default=True,
+    help="Open a full-size preview when an image is clicked.",
+)
+@click.option(
+    "--window-title",
+    help="Title shown in the browser tab. Defaults to a folder-derived title.",
+)
+@click.option(
+    "--gallery-title",
+    help="Heading displayed above the gallery. Defaults to a folder-derived title.",
+)
+@click.option(
+    "--footer-text",
+    help="Footer text. Defaults to a linked gallery-maker and microgallery credit.",
+)
+def index(
+    folder: Path,
+    filename: str,
+    columns: int,
+    clickable: bool,
+    window_title: str | None,
+    gallery_title: str | None,
+    footer_text: str | None,
+) -> None:
+    """Generate an index.html photo gallery for a folder of images."""
+    settings = GallerySettings(
+        filename=filename,
+        columns=columns,
+        clickable=clickable,
+        window_title=window_title,
+        gallery_title=gallery_title,
+        footer_text=footer_text,
+    )
+    try:
+        target = build_gallery(folder, settings)
+    except (GalleryBuildError, OSError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    click.echo(f"Created gallery at {target}.")
 
 
 def main() -> None:
