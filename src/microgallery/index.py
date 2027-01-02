@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -23,6 +24,12 @@ class GalleryDefaults:
         f'Made with <a href="{GITHUB_REPOSITORY_URL}">microgallery</a>.'
     )
 
+    def title_for(self, folder: Path) -> str:
+        """Return the default gallery title for a photo folder."""
+        if not folder.name:
+            return "Gallery"
+        return html.escape(f"Gallery for {folder.name}")
+
 
 @dataclass(frozen=True)
 class GallerySettings:
@@ -31,8 +38,8 @@ class GallerySettings:
     filename: str = "index.html"
     columns: int = 4
     clickable: bool = True
-    window_title: str = "Gallery"
-    gallery_title: str = "MY GALLERY"
+    window_title: str | None = None
+    gallery_title: str | None = None
     footer_text: str | None = None
 
 
@@ -40,12 +47,23 @@ def build_gallery(folder: Path, settings: GallerySettings | None = None) -> Path
     """Generate an HTML gallery for images in a folder and return its path."""
     options = settings or GallerySettings()
     defaults = GalleryDefaults()
+    photos_folder = folder.resolve()
+    default_title = defaults.title_for(photos_folder)
+    window_title = (
+        options.window_title
+        if options.window_title is not None
+        else default_title
+    )
+    gallery_title = (
+        options.gallery_title
+        if options.gallery_title is not None
+        else default_title
+    )
     footer_text = (
         options.footer_text
         if options.footer_text is not None
         else defaults.footer_text
     )
-    photos_folder = folder.resolve()
     if not photos_folder.is_dir():
         raise GalleryBuildError(f"photo folder does not exist: {folder}")
     if not _contains_image(photos_folder):
@@ -57,8 +75,8 @@ def build_gallery(folder: Path, settings: GallerySettings | None = None) -> Path
         nr_columns=options.columns,
         clickable=options.clickable,
         filename=options.filename,
-        window_title=options.window_title,
-        gallery_title=options.gallery_title,
+        window_title=window_title,
+        gallery_title=gallery_title,
         footer_text=footer_text,
     )
     target = photos_folder / options.filename

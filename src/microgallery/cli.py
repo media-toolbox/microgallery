@@ -189,15 +189,11 @@ def ingest(
 )
 @click.option(
     "--window-title",
-    default="Gallery",
-    show_default=True,
-    help="Title shown in the browser tab.",
+    help="Title shown in the browser tab. Defaults to a folder-derived title.",
 )
 @click.option(
     "--gallery-title",
-    default="MY GALLERY",
-    show_default=True,
-    help="Heading displayed above the gallery.",
+    help="Heading displayed above the gallery. Defaults to a folder-derived title.",
 )
 @click.option(
     "--footer-text",
@@ -208,8 +204,8 @@ def index(
     filename: str,
     columns: int,
     clickable: bool,
-    window_title: str,
-    gallery_title: str,
+    window_title: str | None,
+    gallery_title: str | None,
     footer_text: str | None,
 ) -> None:
     """Generate an index.html photo gallery for a folder of images."""

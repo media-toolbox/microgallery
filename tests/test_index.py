@@ -27,6 +27,9 @@ def test_index_generates_html_for_webp_folder(tmp_path: Path) -> None:
     assert "<!DOCTYPE html>" in html
     assert 'src="photo-a.webp"' in html
     assert 'src="photo-b.webp"' in html
+    expected_title = f"Gallery for {tmp_path.name}"
+    assert f"<title>{expected_title}</title>" in html
+    assert f">{expected_title}</span>" in html
     assert (
         'Made with <a href="https://github.com/media-toolbox/microgallery">'
         "microgallery</a>." in html
@@ -60,6 +63,36 @@ def test_index_applies_custom_settings(tmp_path: Path) -> None:
     assert "Holiday photos" in html
     assert "w3-half" in html
     assert "modal01" not in html
+
+
+def test_index_overrides_single_default_title(tmp_path: Path) -> None:
+    """Explicit title options only override their respective slot."""
+    folder = tmp_path / "Summer Photos"
+    folder.mkdir()
+    make_webp(folder / "photo.webp")
+
+    result = CliRunner().invoke(
+        cli,
+        ["index", "--gallery-title", "Holiday photos", str(folder)],
+    )
+
+    assert result.exit_code == 0
+    html = (folder / "index.html").read_text()
+    assert "<title>Gallery for Summer Photos</title>" in html
+    assert ">Holiday photos</span>" in html
+
+
+def test_index_escapes_derived_folder_title(tmp_path: Path) -> None:
+    """Special characters in the folder name are escaped in default titles."""
+    folder = tmp_path / "Photos & Fun"
+    folder.mkdir()
+    make_webp(folder / "photo.webp")
+
+    result = CliRunner().invoke(cli, ["index", str(folder)])
+
+    assert result.exit_code == 0
+    html = (folder / "index.html").read_text()
+    assert "<title>Gallery for Photos &amp; Fun</title>" in html
 
 
 def test_index_rejects_empty_folder(tmp_path: Path) -> None:
