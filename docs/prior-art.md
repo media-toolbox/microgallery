@@ -12,8 +12,10 @@ The starting point is the Photoview README section
 Piwigo, LibrePhotos, PhotoPrism, and Lychee as prior art. The wider comparison
 adds Immich, HomeGallery, Nextcloud Photos and Memories, Photonix, PiGallery2,
 Ente Photos, Chevereto, Pixelfed, Koken, FileRun, `gallery-maker`, thumbsup,
-Sigal, gosgal, Obscura, digiKam, PhotoStructure, and the FOSS photo-library
-comparison maintained by the community.
+Sigal, gosgal, Obscura, the smaller generators surveyed in the static image
+gallery generator comparison (cataract, fgallery, gthumb, igal2, lazygal, llgal,
+and swiggle), digiKam, PhotoStructure, and the FOSS photo-library comparison
+maintained by the community.
 
 It also incorporates the main contenders and honorable mentions from the
 Ars Technica self-hosted photo-management comparison: Nextcloud Photos,
@@ -105,7 +107,24 @@ cloud. None of them is a small, single-output, archive-to-gallery pipeline.
 | [Sigal] | Python CLI/static generator | Simple HTML galleries with themes, parallel processing, EXIF tags, videos, and photo/video support | Same static-output philosophy with a broader theme/media focus; good reference for configuration and template separation |
 | [gosgal] | Go static HTML generator using libvips/vipsthumbnail | Album page per folder, timeline, WebP thumbnails, PhotoSwipe lightbox, linked originals, metadata cache, EXIF/date fallback chain | Very close in spirit: fast native thumbnailing, incremental cache, and static output; unlike microgallery it expects a folder rather than camera archive ingestion |
 | [Obscura] | Static site generator aimed at photographers using Node/sharp | Responsive WebP variants and `srcset`, EXIF extraction, sidecar metadata, PhotoSwipe lightbox, incremental build cache, watermark option | Useful reference for responsive image variants, metadata sidecars, and a focused photographer workflow |
-| [static-gallery-comparison] | Survey of smaller FOSS generators such as cataract, fgallery, lazygal, and llgal | Output-directory handling, scaling, EXIF, subdirectory behaviour, configuration styles | Shows the long tail of simple static generators and the value of predictable CLI/config behaviour |
+| [static-gallery-comparison] | Survey of smaller FOSS generators (cataract, fgallery, gthumb, igal2, lazygal, llgal, swiggle) | Output-directory handling, scaling, EXIF, subdirectory behaviour, configuration styles | Shows the long tail of simple static generators and the value of predictable CLI/config behaviour |
+
+### Generators from the static-gallery comparison
+
+The following tools are the individual applications enumerated by the
+[static image gallery generator comparison][static-gallery-comparison]. Most
+remain useful only as lightweight/legacy tools or through distribution
+packaging; none offers native iOS/Android apps.
+
+| Tool | Stack/model | Current status and notable features | Evaluation |
+| --- | --- | --- | --- |
+| [cataract] | Native console gallery generator; GPL-2.0 | Static HTML/XHTML galleries, XML album descriptions, EXIF/IPTC support, Atom feeds, multithreaded generation; project pages last updated around 2010 | Historically interesting for XML-driven static albums and feeds, but effectively unmaintained today |
+| [fgallery] | JavaScript/browser viewer plus generator scripts; GPL-2.0 | Minimalist static galleries, thumbnails/previews, EXIF/date sorting, original-image ZIP downloads, responsive layouts, face detection for thumbnail cropping; releases from 2022, packaged in Debian | Still a capable minimalist static generator; development moved from GitHub to GitLab and is lightly maintained, with Debian keeping packaging current |
+| [gthumb] | GNOME desktop image viewer/editor/organizer in Vala/C; GPL-2.0+ | The older 2.x/3.x versions included a web-album generator with scaling and EXIF; gThumb 4.0 (2026 GTK4 rewrite) removed web albums, contact sheets, and duplicate finding | No longer a static gallery generator in current releases; relevant as a desktop photo browser/editor rather than a microgallery peer |
+| [igal2] | Perl CLI using ImageMagick/GraphicsMagick; GPL-2.0 | Single-command static HTML slides, EXIF support, pagination, mobile-friendly HTML added in 2.3, HTML5 video support in 3.0; version 3.2 (2024) packaged in Debian/OpenBSD | Simple and maintained, but lacks microgallery's archive ingestion, WebP-first pipeline, and modern responsive presentation |
+| [lazygal] | Python CLI using Pillow/Genshi/GExiv2/ffmpeg; GPL-2.0 | Recursive subgalleries, incremental "lazy" updates, EXIF sorting/rotation, multiple generated sizes, themes, RSS feeds, ZIP downloads, video pages, per-directory configuration, Python 3.x support; active repository with 2026 commits | Closest smaller-tool peer for incremental static builds, metadata, themes, and video; worth studying for caching and configuration patterns |
+| [llgal] | Perl CLI using ImageMagick/libexif; GPL-2.0 | Static slides, captions from JFIF/EXIF, video/audio support, subdirectories, configurable templates/CSS; last upstream release 0.13.19 (2017), maintained through Debian packaging | Mature legacy gallery generator with good static-output ideas, but no active feature development |
+| [swiggle] | C CLI using libjpeg/libexif; BSD-style license | Fast JPEG-only static gallery generation, thumbnail caching, EXIF metadata; version 0.4 dates to the early 2000s and survives through BSD/Linux ports | Historical/minimal tool; useful as an example of fast native JPEG thumbnailing, but too limited and dated for modern multi-format workflows |
 
 Static generators already share microgallery's deployment model: plain files,
 no server state, and easy archival or CDN hosting. Their recurring features
@@ -156,6 +175,8 @@ can change quickly.
 | [digiKam] | No | No | Desktop-only catalog application |
 | [PhotoStructure] | PWA only | PWA only | Add-to-home-screen PWA for mobile browsers; no native store app |
 | Static generators | No native | No native | gallery-maker, thumbsup, Sigal, gosgal, Obscura, and similar tools produce responsive static HTML viewed in a mobile browser |
+| [cataract], [fgallery], [igal2], [lazygal], [llgal], [swiggle] | No native | No native | Small static-gallery generators from the historical comparison; output is viewed in a mobile browser |
+| [gthumb] | No native | No native | Desktop GNOME image browser/editor; web-album export was removed in gThumb 4.0 |
 | [microgallery] | No native | No native | Produces a static responsive HTML gallery; no mobile app by design |
 
 ## Where microgallery differs
@@ -256,6 +277,13 @@ holes in the static-gallery workflow.
 - [gosgal][gosgal]
 - [Obscura][obscura]
 - [Static image gallery generator comparison][static-gallery-comparison]
+- [cataract Gallery Generator][cataract]
+- [fgallery][fgallery]
+- [gthumb][gthumb]
+- [igal2][igal2]
+- [lazygal][lazygal]
+- [llgal][llgal]
+- [swiggle][swiggle]
 - [digiKam][digikam]
 - [PhotoStructure][photostructure]
 - [PhotoStructure home-screen/PWA notes][photostructure-mobile]
@@ -294,6 +322,13 @@ holes in the static-gallery workflow.
 [gosgal]: https://github.com/rp-/gosgal
 [obscura]: https://github.com/macintux/obscura
 [static-gallery-comparison]: https://www.nico.schottelius.org/docs/static-image-gallery-generator-comparison/
+[cataract]: https://cgg.bzatek.net/
+[fgallery]: https://gitlab.com/wavexx/fgallery
+[gthumb]: https://gitlab.gnome.org/GNOME/gthumb/
+[igal2]: https://github.com/solbu/igal2
+[lazygal]: https://github.com/niol/lazygal
+[llgal]: https://github.com/bgoglin/llgal
+[swiggle]: https://github.com/nyan-/swiggle
 [digikam]: https://www.digikam.org/
 [photostructure]: https://photostructure.com/
 [photostructure-mobile]: https://photostructure.com/getting-started/add-to-home-screen
