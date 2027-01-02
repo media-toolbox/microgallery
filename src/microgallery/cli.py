@@ -173,6 +173,14 @@ class IngestOperation:
         if not report.dry_run:
             self.record_stats(report, started_at, duration)
         self.report(report)
+        if not report.dry_run:
+            try:
+                summary = IngestSummary.from_folder(self.config.output_dir)
+            except StatsError as exc:
+                logger.warning("Cannot read ingest statistics: %s", exc)
+            else:
+                if summary is not None:
+                    click.echo(summary.render())
         return report
 
     def ingest(self) -> IngestReport:
@@ -327,13 +335,6 @@ class IndexOperation:
         except (GalleryBuildError, OSError) as exc:
             raise click.ClickException(str(exc)) from exc
         click.echo(f"Created gallery at {target}.")
-        try:
-            summary = IngestSummary.from_folder(self.config.folder)
-        except StatsError as exc:
-            logger.warning("Cannot read ingest statistics: %s", exc)
-        else:
-            if summary is not None:
-                click.echo(summary.render())
         return target
 
 

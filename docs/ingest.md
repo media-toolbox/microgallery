@@ -120,10 +120,13 @@ skipped output image has no manifest (for example after upgrading from an older
 version or losing `.mgingest/`), its source and size metadata is backfilled and
 marked `backfilled = true`; conversion parameters and backend are unknown for
 that record. Overwriting an image atomically replaces its manifest record with
-the new provenance and parameters. `microgallery index` enumerates the existing WebP files and manifest records to
-print a humanized ingest summary and input/output detail table, including
-processing start time, duration, and average duration per input item, without
-double-counting repeated runs. Operation
+the new provenance and parameters. After each non-dry-run ingest, microgallery prints a humanized summary and a
+small input/output detail table using the collected metadata and current output
+files. This includes processed input size and archive count, conversion outcome
+counts, current WebP output size/count, average file size, recorded shrinking
+parameters, processing start time, duration, and average duration per input
+item. The manifest-based design keeps repeated runs coherent without
+double-counting. Operation
 history files are an audit trail and should not be summed for current state.
 
 The hidden metadata directory keeps metadata scoped to the output folder; the

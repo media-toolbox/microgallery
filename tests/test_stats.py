@@ -389,14 +389,14 @@ def test_skipped_existing_output_backfills_missing_manifest(
     assert "quality" not in record
 
 
-def test_index_prints_ingest_summary_and_table(tmp_path: Path) -> None:
-    """index prints a humanized report and tabulated totals from metadata."""
+def test_ingest_prints_summary_and_table(tmp_path: Path) -> None:
+    """ingest prints a humanized report and tabulated totals from metadata."""
     archive = make_archive(
         tmp_path / "pics.zip",
         {"first.jpg": make_image(), "second.jpg": make_image()},
     )
     output = tmp_path / "webp"
-    ingest_result = CliRunner().invoke(
+    result = CliRunner().invoke(
         cli,
         [
             "ingest",
@@ -412,9 +412,6 @@ def test_index_prints_ingest_summary_and_table(tmp_path: Path) -> None:
             str(archive),
         ],
     )
-    assert ingest_result.exit_code == 0, ingest_result.output
-
-    result = CliRunner().invoke(cli, ["index", str(output)])
 
     assert result.exit_code == 0, result.output
     assert "Processed " in result.output
@@ -437,6 +434,10 @@ def test_index_prints_ingest_summary_and_table(tmp_path: Path) -> None:
     assert " per item" in result.output
     assert "Processing time" in result.output
     assert "Enjoy your gallery." in result.output
+
+    index_result = CliRunner().invoke(cli, ["index", str(output)])
+    assert index_result.exit_code == 0, index_result.output
+    assert "Enjoy your gallery." not in index_result.output
 
 
 def test_index_without_metadata_skips_ingest_summary(tmp_path: Path) -> None:
