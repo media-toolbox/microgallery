@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Index:** Added keyboard navigation with arrow keys that opens, closes, and steps through the zoom modal.
 - **Ingest:** Added a humanized summary and input/output detail table with processed-item timing statistics to `ingest` output.
 - **Ingest:** Added a pyvips/libvips backend as the preferred resize and WebP conversion path.
 - **Ingest:** Added recursive folder ingestion for images and archives, including folder glob patterns and rejecting an input folder as the output folder.

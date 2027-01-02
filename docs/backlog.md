@@ -10,14 +10,6 @@ all individual patches. Do not submit PRs to the upstream
 project yet. Please keep patches for individual features
 separate.
 
-- UI navigation: Rather a feature for `gallery-maker`, it would be
-  sweet to be able to operate using the keyboard only.
-  Let's use all four arrow keys for that purpose:
-  Arrow down will open the zoom modal, with
-  the leftmost top picture in the current viewport. Arrow up will
-  close the zoom modal again. When inside the modal, the arrow left
-  and right keys can be used to advance through the gallery pictures
-  in a forward or reverse direction.
 - UI reporting: Also a feature for `gallery-maker`, it would be nice
   to be able to display that collected metadata inside an
   information box fly out on the HTML output index page.

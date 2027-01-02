@@ -51,6 +51,7 @@ keywords = [
   "webp",
 ]
 dependencies = [
+  "beautifulsoup4>=4.12",
   "click>=8.1",
   "gallery-maker",
   "pdf2image>=1.17",
