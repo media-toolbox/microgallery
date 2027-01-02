@@ -5,10 +5,11 @@ from __future__ import annotations
 import glob
 import logging
 import os
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
+from typing import TypeVar
 
 import click
 
@@ -24,6 +25,8 @@ from .config import (
 from .index import GalleryBuildError, GalleryDefaults, build_gallery
 from .ingest import ArchiveIngestor, IngestError, IngestReport
 from .resize import ResizeError, ResizeSpec
+
+ConfigT = TypeVar("ConfigT")
 
 
 @click.group()
@@ -82,23 +85,33 @@ def _expand_archive_patterns(patterns: tuple[Path, ...]) -> tuple[Path, ...]:
     return tuple(archives)
 
 
-def _load_config(
+def _resolve_config_path(
     config_path: Path | None, *, required: bool
-) -> ProjectConfig | None:
-    """Load an explicit or discovered project configuration."""
+) -> Path | None:
+    """Return the explicit or discovered configuration file path."""
     if config_path is not None:
-        path = config_path
-    else:
-        path = discover_config()
-        if path is None:
-            if required:
-                raise click.ClickException(
-                    f"configuration file not found in {Path.cwd()}; "
-                    "run 'microgallery init' first"
-                )
-            return None
+        return config_path
+    path = discover_config()
+    if path is None and required:
+        raise click.ClickException(
+            f"configuration file not found in {Path.cwd()}; "
+            "run 'microgallery init' first"
+        )
+    return path
+
+
+def _load_config(
+    loader: Callable[[Path], ConfigT],
+    config_path: Path | None,
+    *,
+    required: bool,
+) -> ConfigT | None:
+    """Load configuration with the given section loader."""
+    path = _resolve_config_path(config_path, required=required)
+    if path is None:
+        return None
     try:
-        return ProjectConfig.load(path)
+        return loader(path)
     except ConfigError as exc:
         raise click.ClickException(str(exc)) from exc
 
@@ -223,8 +236,10 @@ def ingest(
     config_path: Path | None,
 ) -> None:
     """Extract images from archives and convert them to WebP."""
-    project = _load_config(config_path, required=False)
-    defaults = project.ingest if project is not None else IngestConfig()
+    configured = _load_config(
+        ProjectConfig.load_ingest, config_path, required=False
+    )
+    defaults = configured if configured is not None else IngestConfig()
     try:
         resize = (
             ResizeSpec.parse(resize_expression)
@@ -301,8 +316,10 @@ def index(
     config_path: Path | None,
 ) -> None:
     """Generate an index.html photo gallery for a folder of images."""
-    project = _load_config(config_path, required=False)
-    defaults = project.index if project is not None else IndexConfig()
+    configured = _load_config(
+        ProjectConfig.load_index, config_path, required=False
+    )
+    defaults = configured if configured is not None else IndexConfig()
     config = IndexConfig(
         folder=folder if folder is not None else defaults.folder,
         filename=filename if filename is not None else defaults.filename,
@@ -333,7 +350,7 @@ def index(
 )
 def process(config_path: Path | None) -> None:
     """Ingest images and generate the gallery using mgproject.toml."""
-    project = _load_config(config_path, required=True)
+    project = _load_config(ProjectConfig.load, config_path, required=True)
     assert project is not None
     if not project.ingest.archives:
         raise click.ClickException(

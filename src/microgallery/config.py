@@ -101,7 +101,28 @@ class ProjectConfig:
 
     @classmethod
     def load(cls, path: Path) -> ProjectConfig:
-        """Read and validate a project configuration file."""
+        """Read and validate both sections of a project configuration file."""
+        document, base_dir = cls._read(path)
+        return cls(
+            ingest=_parse_ingest(_section(document, "ingest"), base_dir),
+            index=_parse_index(_section(document, "index"), base_dir),
+        )
+
+    @classmethod
+    def load_ingest(cls, path: Path) -> IngestConfig:
+        """Read and validate only the ``[ingest]`` section."""
+        document, base_dir = cls._read(path)
+        return _parse_ingest(_section(document, "ingest"), base_dir)
+
+    @classmethod
+    def load_index(cls, path: Path) -> IndexConfig:
+        """Read and validate only the ``[index]`` section."""
+        document, base_dir = cls._read(path)
+        return _parse_index(_section(document, "index"), base_dir)
+
+    @staticmethod
+    def _read(path: Path) -> tuple[dict[str, Any], Path]:
+        """Read a configuration document and its base directory."""
         try:
             document = tomllib.loads(path.read_text(encoding="utf-8"))
         except FileNotFoundError as exc:
@@ -116,14 +137,7 @@ class ProjectConfig:
             ) from exc
         if not isinstance(document, dict):
             raise ConfigError("configuration must be a TOML table")
-
-        base_dir = path.resolve().parent
-        ingest_table = _section(document, "ingest")
-        index_table = _section(document, "index")
-        return cls(
-            ingest=_parse_ingest(ingest_table, base_dir),
-            index=_parse_index(index_table, base_dir),
-        )
+        return document, path.resolve().parent
 
     @classmethod
     def write_blueprint(cls, path: Path) -> Path:

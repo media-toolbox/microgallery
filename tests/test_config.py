@@ -314,3 +314,78 @@ def test_ingest_reports_invalid_config(tmp_path: Path) -> None:
 
     assert result.exit_code != 0
     assert "[ingest].quality" in result.output
+
+
+def test_ingest_ignores_invalid_index_section(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ingest only validates the [ingest] configuration section."""
+    monkeypatch.chdir(tmp_path)
+    make_archive(tmp_path / "pics.zip", {"photo.jpg": make_image()})
+    write_config(
+        tmp_path / CONFIG_FILENAME,
+        """
+[ingest]
+archives = ["pics.zip"]
+output = "webp"
+
+[index]
+columns = 99
+""",
+    )
+
+    result = CliRunner().invoke(cli, ["ingest"])
+
+    assert result.exit_code == 0, result.output
+    assert (tmp_path / "webp" / "pics-photo.webp").is_file()
+
+
+def test_index_ignores_invalid_ingest_section(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """index only validates the [index] configuration section."""
+    monkeypatch.chdir(tmp_path)
+    folder = tmp_path / "webp"
+    folder.mkdir()
+    Image.new("RGB", (4, 3), color=(10, 20, 30)).save(
+        folder / "photo.webp", format="WEBP"
+    )
+    write_config(
+        tmp_path / CONFIG_FILENAME,
+        """
+[ingest]
+quality = 0
+
+[index]
+folder = "webp"
+""",
+    )
+
+    result = CliRunner().invoke(cli, ["index"])
+
+    assert result.exit_code == 0, result.output
+    assert (folder / "index.html").is_file()
+
+
+def test_process_validates_both_config_sections(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """process rejects invalid settings in either configuration section."""
+    monkeypatch.chdir(tmp_path)
+    make_archive(tmp_path / "pics.zip", {"photo.jpg": make_image()})
+    write_config(
+        tmp_path / CONFIG_FILENAME,
+        """
+[ingest]
+archives = ["pics.zip"]
+output = "webp"
+
+[index]
+columns = 99
+""",
+    )
+
+    result = CliRunner().invoke(cli, ["process"])
+
+    assert result.exit_code != 0
+    assert "[index].columns" in result.output
