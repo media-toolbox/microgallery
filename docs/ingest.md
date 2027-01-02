@@ -88,6 +88,99 @@ The same option can be enabled with `dry_run = true` in `[ingest]` of
 `mgproject.toml`. When running `microgallery process` in dry-run mode, gallery
 generation is skipped as well.
 
+## Ingest statistics
+
+Each non-dry-run ingest writes metadata into a hidden `.mgingest/` directory
+directly inside the resolved output folder. With `--output webp/`, the layout is:
+
+```text
+webp/
+├── <converted>.webp
+└── .mgingest/
+    ├── operations/
+    │   └── ingest-<timestamp>-<uuid>.toml
+    └── files/
+        └── <output-name>.toml
+```
+
+A relative `--output` path resolves against the current working directory.
+A relative `[ingest].output` path in `mgproject.toml` resolves against the
+configuration file directory, so `output = "webp"` there stores metadata in
+`<project>/webp/.mgingest/`. An absolute output path stores metadata directly
+inside that output folder.
+
+- `operations/`: unique operation history files, one per run.
+- `files/`: one provenance manifest record per converted or overwritten output
+  image.
+
+Separate unique operation files avoid collisions between concurrent instances,
+while deterministic per-output-file manifest names keep repeated idempotent
+ingests coherent. Existing skipped images leave existing manifest records untouched. If a
+skipped output image has no manifest (for example after upgrading from an older
+version or losing `.mgingest/`), its source and size metadata is backfilled and
+marked `backfilled = true`; conversion parameters, conversion timestamp, and
+backend are unknown and omitted for that record. Overwriting an image atomically replaces its manifest record with
+the new provenance and parameters. After each non-dry-run ingest, microgallery prints a humanized summary and a
+small input/output detail table using the collected metadata and current output
+files. This includes processed input size and archive count, conversion outcome
+counts, current WebP output size/count, average file size, recorded shrinking
+parameters, processing start time, duration, and average duration per
+processed item. Skipped items are excluded from the average timing information
+so no-op reruns do not skew it. The manifest-based design keeps repeated runs
+coherent without double-counting. Operation
+history files are an audit trail and should not be summed for current state.
+
+The hidden metadata directory keeps metadata scoped to the output folder; the
+static gallery renders the same because image discovery only considers image
+files. If a metadata file cannot be written, microgallery logs a warning and
+skips that metadata without failing the ingest.
+
+Each operation file contains a record like:
+
+```toml
+version = 1
+
+[[ingest]]
+timestamp = "2027-01-02T10:00:00+00:00"
+duration_seconds = 12.345
+input_size_bytes = 20401094656
+input_archives = 9
+processed_archives = 9
+input_items = 598
+converted = 598
+skipped = 0
+failed = 0
+output_size_bytes = 34603008
+output_items = 613
+resize = "1024x"
+quality = 70
+lossless = false
+compression = 6
+overwrite = false
+```
+
+Each manifest file records the output file's source, sizes, backend, timestamp,
+and conversion parameters:
+
+```toml
+version = 1
+
+[file]
+name = "pics-photo.webp"
+source = "pics.zip:photo.jpg"
+input_size_bytes = 3024891
+output_size_bytes = 55210
+backend = "pyvips"
+timestamp = "2027-01-02T10:00:00+00:00"
+resize = "1024x"
+quality = 70
+lossless = false
+compression = 6
+overwrite = true
+```
+
+Dry runs do not create or update metadata files.
+
 ## Resize images
 
 Use `--resize` to reduce image dimensions while preserving the original aspect

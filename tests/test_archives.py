@@ -82,7 +82,7 @@ def test_ingest_reads_tar_archives(
     )
 
     assert result.exit_code == 0, result.output
-    assert sorted(path.name for path in output.iterdir()) == [
+    assert sorted(p.name for p in output.iterdir() if p.name != ".mgingest") == [
         "photos-photo.webp"
     ]
     assert "Processed 1 archive(s)" in result.output
@@ -116,7 +116,7 @@ def test_ingest_streams_top_level_archives(
     )
 
     assert result.exit_code == 0, result.output
-    assert sorted(path.name for path in output.iterdir()) == [
+    assert sorted(p.name for p in output.iterdir() if p.name != ".mgingest") == [
         "photos-photo.webp",
         "pics-photo.webp",
     ]
@@ -143,7 +143,7 @@ def test_ingest_reads_single_compressed_files(
     )
 
     assert result.exit_code == 0, result.output
-    assert sorted(path.name for path in output.iterdir()) == ["photo.webp"]
+    assert sorted(p.name for p in output.iterdir() if p.name != ".mgingest") == ["photo.webp"]
 
 
 def test_ingest_reads_tar_nested_in_zip(tmp_path: Path) -> None:
@@ -163,7 +163,7 @@ def test_ingest_reads_tar_nested_in_zip(tmp_path: Path) -> None:
     )
 
     assert result.exit_code == 0, result.output
-    assert sorted(path.name for path in output.iterdir()) == [
+    assert sorted(p.name for p in output.iterdir() if p.name != ".mgingest") == [
         "outer-direct.webp",
         "outer-inner-photo.webp",
     ]
@@ -186,7 +186,7 @@ def test_ingest_reads_zip_nested_in_tar(tmp_path: Path) -> None:
     )
 
     assert result.exit_code == 0, result.output
-    assert sorted(path.name for path in output.iterdir()) == [
+    assert sorted(p.name for p in output.iterdir() if p.name != ".mgingest") == [
         "outer-direct.webp",
         "outer-inner-photo.webp",
     ]
@@ -213,7 +213,7 @@ def test_ingest_reads_deeply_nested_and_compressed_archives(
     )
 
     assert result.exit_code == 0, result.output
-    assert sorted(path.name for path in output.iterdir()) == [
+    assert sorted(p.name for p in output.iterdir() if p.name != ".mgingest") == [
         "outer-middle-inner-compressed.webp",
         "outer-middle-inner-photo.webp",
     ]

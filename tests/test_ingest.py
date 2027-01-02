@@ -75,7 +75,7 @@ def test_ingest_converts_images_from_archives(tmp_path: Path) -> None:
 
     assert result.exit_code == 0
     assert "Converted 3 image(s)" in result.output
-    names = sorted(path.name for path in output.iterdir())
+    names = sorted(p.name for p in output.iterdir() if p.name != ".mgingest")
     assert names == [
         "first-IMG_0001.webp",
         "second-IMG_0001.webp",
@@ -143,7 +143,7 @@ def test_ingest_cleans_up_failed_atomic_write(
 
     assert result.exit_code != 0
     assert existing.read_bytes() == b"existing"
-    assert list(output.iterdir()) == [existing]
+    assert [p for p in output.iterdir() if p.name != ".mgingest"] == [existing]
 
 
 @pytest.mark.skipif(os.name == "nt", reason="POSIX file modes")
@@ -196,7 +196,7 @@ def test_ingest_resolves_duplicate_members_within_archive(tmp_path: Path) -> Non
     result = CliRunner().invoke(cli, ["ingest", "-o", str(output), str(archive)])
 
     assert result.exit_code == 0
-    names = sorted(path.name for path in output.iterdir())
+    names = sorted(p.name for p in output.iterdir() if p.name != ".mgingest")
     assert names == ["camera-IMG_0001-2.webp", "camera-IMG_0001.webp"]
 
 
@@ -919,7 +919,7 @@ def test_ingest_converts_additional_standard_formats(tmp_path: Path) -> None:
     result = CliRunner().invoke(cli, ["ingest", "-o", str(output), str(archive)])
 
     assert result.exit_code == 0
-    names = sorted(path.name for path in output.iterdir())
+    names = sorted(p.name for p in output.iterdir() if p.name != ".mgingest")
     assert names == ["formats-photo.webp", "formats-scan.webp"]
 
 
@@ -991,7 +991,7 @@ def test_ingest_reports_conversion_failures(
     assert result.exit_code != 0
     assert "Failed to convert" in result.output
     assert "unsupported raw image" in result.output
-    assert list(output.iterdir()) == []
+    assert [p for p in output.iterdir() if p.name != ".mgingest"] == []
 
 
 def test_ingest_expands_archive_wildcards(tmp_path: Path) -> None:
@@ -1005,7 +1005,7 @@ def test_ingest_expands_archive_wildcards(tmp_path: Path) -> None:
     )
 
     assert result.exit_code == 0
-    names = sorted(path.name for path in output.iterdir())
+    names = sorted(p.name for p in output.iterdir() if p.name != ".mgingest")
     assert names == [
         "pics-1-001-first.webp",
         "pics-1-002-second.webp",
@@ -1035,7 +1035,7 @@ def test_ingest_expands_home_directory(
     )
 
     assert result.exit_code == 0
-    assert [path.name for path in output.iterdir()] == [
+    assert [p.name for p in output.iterdir() if p.name != ".mgingest"] == [
         "pics-1-001-photo.webp"
     ]
 
@@ -1066,7 +1066,7 @@ def test_ingest_expands_escaped_space_in_home_path(
     )
 
     assert result.exit_code == 0
-    assert [path.name for path in output.iterdir()] == [
+    assert [p.name for p in output.iterdir() if p.name != ".mgingest"] == [
         "Beautiful pics-1-001-photo.webp"
     ]
 

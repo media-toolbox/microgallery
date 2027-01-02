@@ -9,7 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Ingest:** Added a humanized summary and input/output detail table with processed-item timing statistics to `ingest` output.
 - **Ingest:** Added a pyvips/libvips backend as the preferred resize and WebP conversion path.
+- **Ingest:** Recorded operation history and per-output-file provenance manifests under a hidden `.mgingest/` directory inside the output folder.
 
 ### Changed
 
