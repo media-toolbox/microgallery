@@ -826,6 +826,45 @@ def test_converter_normalizes_external_orientation(
         assert image.size == (20, 40)
 
 
+def test_ingest_preserves_palette_transparency(tmp_path: Path) -> None:
+    """Palette PNG transparency is retained in the WebP output."""
+    image = Image.new("P", (2, 2), color=1)
+    image.putpalette([255, 0, 0, 0, 255, 0, 0, 0, 255] + [0] * (256 * 3 - 9))
+    image.putpixel((0, 0), 0)
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG", transparency=0)
+    archive = make_archive(
+        tmp_path / "alpha.zip", {"photo.png": buffer.getvalue()}
+    )
+    output = tmp_path / "webp"
+
+    result = CliRunner().invoke(cli, ["ingest", "-o", str(output), str(archive)])
+
+    assert result.exit_code == 0
+    with Image.open(output / "alpha-photo.webp") as converted:
+        assert converted.mode == "RGBA"
+        assert converted.getpixel((0, 0))[3] == 0
+        assert converted.getpixel((1, 1))[3] == 255
+
+
+def test_ingest_preserves_grayscale_alpha(tmp_path: Path) -> None:
+    """Grayscale+alpha PNG images remain transparent in WebP output."""
+    image = Image.new("LA", (2, 2), color=(128, 0))
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    archive = make_archive(
+        tmp_path / "alpha.zip", {"photo.png": buffer.getvalue()}
+    )
+    output = tmp_path / "webp"
+
+    result = CliRunner().invoke(cli, ["ingest", "-o", str(output), str(archive)])
+
+    assert result.exit_code == 0
+    with Image.open(output / "alpha-photo.webp") as converted:
+        assert converted.mode == "RGBA"
+        assert converted.getpixel((0, 0))[3] == 0
+
+
 def test_ingest_logs_progress(tmp_path: Path) -> None:
     """The CLI reports archive and conversion progress."""
     archive = make_archive(tmp_path / "log.zip", {"photo.jpg": make_image()})

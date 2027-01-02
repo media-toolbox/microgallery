@@ -477,7 +477,11 @@ class ImageConverter:
     def _encode_webp(self, image: Image.Image) -> bytes:
         """Encode a decoded image as WebP bytes."""
         if image.mode not in ("RGB", "RGBA"):
-            image = image.convert("RGB")
+            has_alpha = (
+                image.mode in ("LA", "PA", "La", "RGBa")
+                or "transparency" in image.info
+            )
+            image = image.convert("RGBA" if has_alpha else "RGB")
         buffer = io.BytesIO()
         try:
             image.save(
