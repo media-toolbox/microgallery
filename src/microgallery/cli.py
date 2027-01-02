@@ -6,7 +6,9 @@ import glob
 import logging
 import os
 import sys
+import time
 from collections.abc import Callable, Sequence
+from datetime import datetime, timezone
 from dataclasses import replace
 from pathlib import Path
 from typing import TypeVar
@@ -28,9 +30,11 @@ from .ingest import (
     ArchiveIngestor,
     ArchiveSweeper,
     IngestError,
+    IngestPlan,
     IngestReport,
 )
 from .resize import ResizeError, ResizeSpec
+from .stats import STATS_FILENAME, IngestStats, StatsError, StatsFile
 
 ConfigT = TypeVar("ConfigT")
 
@@ -144,16 +148,35 @@ class ConfigSource:
         assert project is not None
         return project
 
+    def stats_path(self) -> Path:
+        """Return the statistics file path in the project directory."""
+        directory = (
+            self.config_path.resolve().parent
+            if self.config_path is not None
+            else Path.cwd()
+        )
+        return directory / STATS_FILENAME
+
 
 class IngestOperation:
     """Run an ingest configuration and report its results."""
 
-    def __init__(self, config: IngestConfig) -> None:
+    def __init__(
+        self, config: IngestConfig, stats_path: Path | None = None
+    ) -> None:
         self.config = config
+        self.stats_path = stats_path or Path.cwd() / STATS_FILENAME
+        self.expanded_archives: tuple[Path, ...] = ()
+        self.plan: IngestPlan | None = None
 
     def execute(self) -> IngestReport:
         """Ingest configured archives, report results, and fail on errors."""
+        started_at = datetime.now(timezone.utc)
+        started = time.monotonic()
         report = self.ingest()
+        duration = time.monotonic() - started
+        if not report.dry_run:
+            self.record_stats(report, started_at, duration)
         self.report(report)
         return report
 
@@ -166,6 +189,7 @@ class IngestOperation:
             )
         try:
             expanded = ArchivePatterns(self.config.archives).expand()
+            self.expanded_archives = expanded
             ingestor = ArchiveIngestor(
                 self.config.output_dir,
                 quality=self.config.quality,
@@ -177,6 +201,7 @@ class IngestOperation:
             if self.config.dry_run:
                 return ingestor.ingest(expanded, dry_run=True)
             plan = ArchiveSweeper(expanded).sweep()
+            self.plan = plan
             with tqdm(
                 total=plan.item_count,
                 desc="Ingesting images",
@@ -189,6 +214,65 @@ class IngestOperation:
                 )
         except (IngestError, OSError) as exc:
             raise click.ClickException(str(exc)) from exc
+
+    def record_stats(
+        self,
+        report: IngestReport,
+        started_at: datetime,
+        duration: float,
+    ) -> None:
+        """Append metadata about this ingest operation to mgingest.toml."""
+        try:
+            input_size = sum(
+                path.stat().st_size
+                for path in self.expanded_archives
+                if path.is_file()
+            )
+            output_size, output_items = self.output_totals()
+            input_items = (
+                self.plan.item_count
+                if self.plan is not None
+                else len(report.converted)
+                + len(report.skipped)
+                + len(report.failures)
+            )
+            stats = IngestStats(
+                timestamp=started_at.isoformat(timespec="seconds"),
+                duration_seconds=round(duration, 3),
+                input_size_bytes=input_size,
+                input_archives=len(self.expanded_archives),
+                processed_archives=report.archive_count,
+                input_items=input_items,
+                converted=len(report.converted),
+                skipped=len(report.skipped),
+                failed=len(report.failures),
+                output_size_bytes=output_size,
+                output_items=output_items,
+                resize=(
+                    self.config.resize.to_expression()
+                    if self.config.resize is not None
+                    else None
+                ),
+                quality=self.config.quality,
+                lossless=self.config.lossless,
+                compression=self.config.compression,
+                overwrite=self.config.overwrite,
+            )
+            StatsFile(self.stats_path).append(stats)
+        except (OSError, StatsError) as exc:
+            raise click.ClickException(str(exc)) from exc
+
+    def output_totals(self) -> tuple[int, int]:
+        """Return total size and count of WebP files in the output folder."""
+        if not self.config.output_dir.is_dir():
+            return 0, 0
+        size = 0
+        count = 0
+        for path in self.config.output_dir.iterdir():
+            if path.is_file() and path.suffix.lower() == ".webp":
+                size += path.stat().st_size
+                count += 1
+        return size, count
 
     def report(self, report: IngestReport) -> None:
         """Display ingest results and fail when conversions failed."""
@@ -326,7 +410,8 @@ def ingest(
     config_path: Path | None,
 ) -> None:
     """Extract images from archives and convert them to WebP."""
-    configured = ConfigSource(config_path).ingest()
+    source = ConfigSource(config_path)
+    configured = source.ingest()
     defaults = configured if configured is not None else IngestConfig()
     try:
         resize = (
@@ -348,7 +433,7 @@ def ingest(
         overwrite=overwrite if overwrite is not None else defaults.overwrite,
         dry_run=dry_run if dry_run is not None else defaults.dry_run,
     )
-    IngestOperation(config).execute()
+    IngestOperation(config, stats_path=source.stats_path()).execute()
 
 
 @cli.command()
@@ -435,12 +520,15 @@ def index(
 )
 def process(config_path: Path | None) -> None:
     """Ingest images and generate the gallery using mgproject.toml."""
-    project = ConfigSource(config_path).project()
+    source = ConfigSource(config_path)
+    project = source.project()
     if not project.ingest.archives:
         raise click.ClickException(
             "[ingest].archives must configure at least one archive"
         )
-    IngestOperation(project.ingest).execute()
+    IngestOperation(
+        project.ingest, stats_path=source.stats_path()
+    ).execute()
     if project.ingest.dry_run:
         click.echo("Dry run: skipping gallery generation.")
         return

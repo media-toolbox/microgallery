@@ -88,6 +88,37 @@ The same option can be enabled with `dry_run = true` in `[ingest]` of
 `mgproject.toml`. When running `microgallery process` in dry-run mode, gallery
 generation is skipped as well.
 
+## Ingest statistics
+
+Each non-dry-run ingest appends a record to `mgingest.toml` in the project
+directory (the working directory, or the directory containing an explicit
+`--config` file). Existing records are preserved. Generated WebP size and item
+counts reflect the full output folder after the operation.
+
+```toml
+version = 1
+
+[[ingest]]
+timestamp = "2027-01-02T10:00:00+00:00"
+duration_seconds = 12.345
+input_size_bytes = 20401094656
+input_archives = 9
+processed_archives = 9
+input_items = 598
+converted = 598
+skipped = 0
+failed = 0
+output_size_bytes = 34603008
+output_items = 613
+resize = "1024x"
+quality = 70
+lossless = false
+compression = 6
+overwrite = false
+```
+
+Dry runs do not create or update `mgingest.toml`.
+
 ## Resize images
 
 Use `--resize` to reduce image dimensions while preserving the original aspect

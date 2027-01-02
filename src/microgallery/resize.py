@@ -76,6 +76,18 @@ class ResizeSpec:
             return image
         return image.resize(target, Image.Resampling.LANCZOS)
 
+    def to_expression(self) -> str:
+        """Return the resize specification in its input syntax."""
+        if self.percent is not None:
+            return f"{self.percent:g}%"
+        width = (
+            str(self.max_width) if self.max_width is not None else ""
+        )
+        height = (
+            str(self.max_height) if self.max_height is not None else ""
+        )
+        return f"{width}x{height}"
+
     def imagemagick_geometry(self) -> str:
         """Return an ImageMagick -resize geometry for this specification."""
         if self.percent is not None:
