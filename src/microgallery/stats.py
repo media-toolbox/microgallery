@@ -97,6 +97,14 @@ class StatsStore:
             self.operations_directory / filename, content
         )
 
+    def has_file_record(self, target: Path) -> bool:
+        """Return whether a manifest already exists for an output image."""
+        return (self.files_directory / f"{target.name}.toml").is_file()
+
+    def needs_file_record(self, target: Path) -> bool:
+        """Return whether a manifest is missing for an output image."""
+        return not self.has_file_record(target)
+
     def write_file_record(
         self, artifact: IngestArtifact, stats: IngestStats
     ) -> Path:
@@ -106,15 +114,25 @@ class StatsStore:
             "source": artifact.source,
             "input_size_bytes": artifact.input_size_bytes,
             "output_size_bytes": artifact.output_size_bytes,
-            "backend": artifact.backend or "",
+            "backend": (
+                artifact.backend
+                or ("unknown" if artifact.backfilled else "")
+            ),
             "timestamp": stats.timestamp,
-            "quality": stats.quality,
-            "lossless": stats.lossless,
-            "compression": stats.compression,
-            "overwrite": stats.overwrite,
         }
-        if stats.resize is not None:
-            record["resize"] = stats.resize
+        if artifact.backfilled:
+            record["backfilled"] = True
+        else:
+            record.update(
+                {
+                    "quality": stats.quality,
+                    "lossless": stats.lossless,
+                    "compression": stats.compression,
+                    "overwrite": stats.overwrite,
+                }
+            )
+            if stats.resize is not None:
+                record["resize"] = stats.resize
         document = {
             "version": 1,
             "file": record,

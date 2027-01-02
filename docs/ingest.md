@@ -115,8 +115,11 @@ inside that output folder.
 
 Separate unique operation files avoid collisions between concurrent instances,
 while deterministic per-output-file manifest names keep repeated idempotent
-ingests coherent. Existing skipped images leave their manifest records
-untouched; overwriting an image atomically replaces its manifest record with
+ingests coherent. Existing skipped images leave existing manifest records untouched. If a
+skipped output image has no manifest (for example after upgrading from an older
+version or losing `.mgingest/`), its source and size metadata is backfilled and
+marked `backfilled = true`; conversion parameters and backend are unknown for
+that record. Overwriting an image atomically replaces its manifest record with
 the new provenance and parameters. Later reporting can enumerate the existing
 WebP files and manifest records to compute current output totals and
 deduplicated input statistics without double-counting repeated runs. Operation

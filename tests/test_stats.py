@@ -350,3 +350,40 @@ def test_ingest_warns_when_statistics_cannot_be_written(
     assert "Cannot write ingest statistics" in result.output
     assert (output / "pics-photo.webp").is_file()
     assert not stats_directory(output).exists()
+
+
+def test_skipped_existing_output_backfills_missing_manifest(
+    tmp_path: Path,
+) -> None:
+    """Skipped outputs without manifests get basic provenance backfilled."""
+    import shutil
+
+    archive = make_archive(
+        tmp_path / "pics.zip",
+        {"photo.jpg": make_image()},
+    )
+    output = tmp_path / "webp"
+    first = CliRunner().invoke(
+        cli, ["ingest", "-o", str(output), str(archive)]
+    )
+    assert first.exit_code == 0, first.output
+    original = read_manifest(output)[0]
+    assert "backfilled" not in original
+
+    shutil.rmtree(stats_directory(output))
+    second = CliRunner().invoke(
+        cli, ["ingest", "-o", str(output), str(archive)]
+    )
+
+    assert second.exit_code == 0, second.output
+    assert "Skipped 1 existing image(s)." in second.output
+    records = read_manifest(output)
+    assert len(records) == 1
+    record = records[0]
+    assert record["name"] == original["name"]
+    assert record["source"] == original["source"]
+    assert record["input_size_bytes"] == original["input_size_bytes"]
+    assert record["output_size_bytes"] == original["output_size_bytes"]
+    assert record["backend"] == "unknown"
+    assert record["backfilled"] is True
+    assert "quality" not in record

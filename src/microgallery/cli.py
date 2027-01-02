@@ -184,6 +184,7 @@ class IngestOperation:
         try:
             expanded = ArchivePatterns(self.config.archives).expand()
             self.expanded_archives = expanded
+            store = StatsStore.for_output(self.config.output_dir)
             ingestor = ArchiveIngestor(
                 self.config.output_dir,
                 quality=self.config.quality,
@@ -191,6 +192,7 @@ class IngestOperation:
                 compression=self.config.compression,
                 resize=self.config.resize,
                 overwrite=self.config.overwrite,
+                needs_backfill=store.needs_file_record,
             )
             if self.config.dry_run:
                 return ingestor.ingest(expanded, dry_run=True)

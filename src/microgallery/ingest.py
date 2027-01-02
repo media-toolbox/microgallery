@@ -107,13 +107,14 @@ class IngestFailure:
 
 @dataclass(frozen=True)
 class IngestArtifact:
-    """Provenance metadata for one converted output image."""
+    """Provenance metadata for one output image."""
 
     source: str
     target: Path
     input_size_bytes: int
     output_size_bytes: int
     backend: str | None = None
+    backfilled: bool = False
 
 
 @dataclass
@@ -1032,9 +1033,11 @@ class ArchiveIngestor:
         compression: int = 4,
         resize: ResizeSpec | None = None,
         overwrite: bool = False,
+        needs_backfill: Callable[[Path], bool] | None = None,
     ) -> None:
         self.output_dir = output_dir
         self.overwrite = overwrite
+        self.needs_backfill = needs_backfill
         self.converter = ImageConverter(
             quality=quality,
             lossless=lossless,
@@ -1214,6 +1217,26 @@ class ArchiveIngestor:
         if not self.overwrite and target.exists():
             report.skipped.append(target)
             logger.info("Skipping existing %s", target)
+            if self.needs_backfill is not None and self.needs_backfill(
+                target
+            ):
+                try:
+                    input_size = len(entry.data)
+                    output_size = target.stat().st_size
+                except Exception as exc:
+                    logger.warning(
+                        "Cannot backfill provenance for %s: %s", target, exc
+                    )
+                else:
+                    report.artifacts.append(
+                        IngestArtifact(
+                            source=source,
+                            target=target,
+                            input_size_bytes=input_size,
+                            output_size_bytes=output_size,
+                            backfilled=True,
+                        )
+                    )
             return
         try:
             content = self.converter.convert(
