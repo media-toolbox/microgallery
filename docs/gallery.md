@@ -24,6 +24,14 @@ modal with the top-left visible picture, Arrow Up closes the modal, and Arrow
 Left or Arrow Right steps to the previous or next picture while the modal is
 open. The arrow-key script is only added when the gallery is clickable.
 
+A hamburger menu in the top-right corner opens an **Info** dialog. When ingest
+statistics metadata exists in the photo folder, the dialog renders a formatted
+report with input/output totals and processing parameters generated from the
+same metadata as the `microgallery ingest` summary. Use `--extra-html HTML` or
+`[index].extra_html` in `mgproject.toml` to display arbitrary HTML content in
+the Info dialog instead. Without metadata or custom HTML, the dialog explains
+that no information is available.
+
 The `gallery-maker` dependency is pinned to the `media-toolbox/gallery-maker`
 fork until WebP support is available upstream.
 

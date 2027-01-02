@@ -6,6 +6,168 @@ from pathlib import Path
 
 from bs4 import BeautifulSoup
 
+MENU_STYLE = """\
+.mg-menu {
+  position: fixed;
+  top: 0;
+  right: 0;
+  z-index: 1000;
+}
+.mg-menu-button {
+  padding: 14px 20px;
+  border: 0;
+  background: transparent;
+  color: #333;
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+}
+.mg-menu-dropdown {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  display: none;
+  min-width: 140px;
+  background: #fff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+}
+.mg-menu-dropdown.mg-open {
+  display: block;
+}
+.mg-menu-item {
+  display: block;
+  width: 100%;
+  padding: 10px 16px;
+  border: 0;
+  background: transparent;
+  color: #333;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.mg-menu-item:hover {
+  background: #eee;
+}
+.mg-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.5);
+}
+.mg-modal.mg-open {
+  display: flex;
+}
+.mg-modal-content {
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 720px;
+  max-height: 85vh;
+  overflow: auto;
+  padding: 24px;
+  background: #fff;
+  color: #000;
+}
+.mg-modal-close {
+  position: absolute;
+  top: 8px;
+  right: 12px;
+  border: 0;
+  background: transparent;
+  color: #333;
+  font-size: 28px;
+  line-height: 1;
+  cursor: pointer;
+}
+.mg-info table {
+  width: 100%;
+  margin-top: 12px;
+  border-collapse: collapse;
+}
+.mg-info th,
+.mg-info td {
+  padding: 6px 10px;
+  border: 1px solid #ddd;
+  text-align: left;
+}
+.mg-info code {
+  padding: 1px 4px;
+  background: #f2f2f2;
+}"""
+
+MENU_SCRIPT = """\
+function mgSetMenu(open) {
+  var dropdown = document.getElementById("mg-menu-dropdown");
+  var button = document.getElementById("mg-menu-button");
+  if (!dropdown || !button) {
+    return;
+  }
+  dropdown.classList.toggle("mg-open", open);
+  button.setAttribute("aria-expanded", open ? "true" : "false");
+}
+function mgToggleMenu() {
+  var dropdown = document.getElementById("mg-menu-dropdown");
+  if (!dropdown) {
+    return;
+  }
+  mgSetMenu(!dropdown.classList.contains("mg-open"));
+}
+function mgShowModal(id) {
+  var modal = document.getElementById(id);
+  if (modal) {
+    modal.classList.add("mg-open");
+  }
+}
+function mgHideModal(id) {
+  var modal = document.getElementById(id);
+  if (modal) {
+    modal.classList.remove("mg-open");
+  }
+}
+function mgOpenInfo() {
+  mgSetMenu(false);
+  mgShowModal("mg-info-modal");
+}
+function mgCloseInfo() {
+  mgHideModal("mg-info-modal");
+}
+document.addEventListener("keydown", function (event) {
+  if (event.key !== "Escape") {
+    return;
+  }
+  mgSetMenu(false);
+  document.querySelectorAll(".mg-modal.mg-open").forEach(function (modal) {
+    modal.classList.remove("mg-open");
+  });
+});
+document.addEventListener("click", function (event) {
+  if (event.target.closest && !event.target.closest("#mg-menu")) {
+    mgSetMenu(false);
+  }
+});"""
+
+MENU_HTML = """\
+<div id="mg-menu" class="mg-menu">
+  <button id="mg-menu-button" class="mg-menu-button" type="button" aria-label="Menu" aria-expanded="false" aria-controls="mg-menu-dropdown" onclick="mgToggleMenu()">&#9776;</button>
+  <div id="mg-menu-dropdown" class="mg-menu-dropdown" role="menu">
+    <button class="mg-menu-item" type="button" role="menuitem" onclick="mgOpenInfo()">Info</button>
+  </div>
+</div>"""
+
+INFO_MODAL_HTML = """\
+<div id="mg-info-modal" class="mg-modal" role="dialog" aria-modal="true" aria-labelledby="mg-info-title" onclick="if (event.target === this) { mgCloseInfo(); }">
+  <div class="mg-modal-content">
+    <button class="mg-modal-close" type="button" aria-label="Close" onclick="mgCloseInfo()">×</button>
+    <h2 id="mg-info-title">Info</h2>
+    <div id="mg-info-content" class="mg-info"></div>
+  </div>
+</div>"""
+
 KEYBOARD_NAVIGATION_SCRIPT = """\
 (function () {
   var modal = document.getElementById("modal01");
@@ -105,10 +267,11 @@ KEYBOARD_NAVIGATION_SCRIPT = """\
 })();"""
 
 
-def patch_gallery(target: Path) -> Path:
+def patch_gallery(target: Path, *, extra_html: str | None = None) -> Path:
     """Apply local HTML patches to a generated gallery file."""
     soup = BeautifulSoup(target.read_text(encoding="utf-8"), "html.parser")
     patch_keyboard_navigation(soup)
+    patch_menu(soup, extra_html=extra_html)
     target.write_text(str(soup), encoding="utf-8")
     return target
 
@@ -118,6 +281,43 @@ def _append_script(soup: BeautifulSoup, script: str) -> None:
     element = soup.new_tag("script")
     element.string = script
     (soup.body or soup).append(element)
+
+
+def _append_style(soup: BeautifulSoup, style: str) -> None:
+    """Append an inline style element to the document head."""
+    element = soup.new_tag("style")
+    element.string = style
+    head = soup.head
+    if head is None:
+        head = soup.new_tag("head")
+        if soup.html is not None:
+            soup.html.insert(0, head)
+        else:
+            soup.insert(0, head)
+    head.append(element)
+
+
+def _append_fragment(soup: BeautifulSoup, parent, markup: str) -> None:
+    """Parse an HTML fragment and append its nodes to a parent element."""
+    fragment = BeautifulSoup(markup, "html.parser")
+    while fragment.contents:
+        parent.append(fragment.contents[0].extract())
+
+
+def patch_menu(soup: BeautifulSoup, *, extra_html: str | None = None) -> None:
+    """Add the hamburger menu and information dialog to the gallery."""
+    if soup.find(id="mg-menu") is not None:
+        return
+    body = soup.body or soup
+    _append_style(soup, MENU_STYLE)
+    _append_fragment(soup, body, MENU_HTML)
+    modal = BeautifulSoup(INFO_MODAL_HTML, "html.parser")
+    content = modal.find(id="mg-info-content")
+    fallback = extra_html if extra_html else "<p>No information available.</p>"
+    _append_fragment(soup, content, fallback)
+    while modal.contents:
+        body.append(modal.contents[0].extract())
+    _append_script(soup, MENU_SCRIPT)
 
 
 def patch_keyboard_navigation(soup: BeautifulSoup) -> None:
