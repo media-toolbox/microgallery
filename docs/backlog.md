@@ -1,12 +1,6 @@
 # Backlog
 
 ## Iteration +2
-- Performance: What about batching all items and processing
-  the batches in parallel? The optimal number of batches can
-  be derived from the number of available processor cores
-  based on how other similar applications are doing it. I am
-  sure there is a sensible default formula to optimize those
-  kinds of workloads.
 - Statistics collection & reporting: When running `microgallery
   ingest`, data can be captured about what's inside. Let's
   collect statistics information in `mgingest.toml` by recording
@@ -14,7 +8,14 @@
   Each ingest operation should produce an item that includes
   metadata about total input size, processed number of input
   archives or folders, number of input items, and the output
-  total size, and number of items.
+  total size, and number of items. Maybe also add durations
+  as one see fits, or any other metadata that comes to mind.
+- Performance: What about batching all items and processing
+  the batches in parallel? The optimal number of batches can
+  be derived from the number of available processor cores
+  based on how other similar applications are doing it. I am
+  sure there is a sensible default formula to optimize those
+  kinds of workloads.
 
 ## Iteration +3
 - Navigation: Rather a feature for `gallery-maker`, it would be
