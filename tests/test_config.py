@@ -77,11 +77,12 @@ def test_init_does_not_overwrite_existing_config(
 
 def test_project_config_parses_all_options(tmp_path: Path) -> None:
     """All ingest and index parameters are read from mgproject.toml."""
+    other = tmp_path / "other.tar"
     config = write_config(
         tmp_path / "project.toml",
-        """
+        f"""
 [ingest]
-archives = ["pics-*.zip", "/absolute/other.tar"]
+archives = ["pics-*.zip", "{other.as_posix()}"]
 output = "converted"
 quality = 70
 lossless = true
@@ -104,7 +105,7 @@ footer_text = "Custom footer"
 
     assert loaded.ingest.archives == (
         tmp_path / "pics-*.zip",
-        Path("/absolute/other.tar"),
+        other,
     )
     assert loaded.ingest.output_dir == tmp_path / "converted"
     assert loaded.ingest.quality == 70
