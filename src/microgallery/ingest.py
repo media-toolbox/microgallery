@@ -15,8 +15,10 @@ import tempfile
 import zipfile
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import BinaryIO
 
 from PIL import ExifTags, Image, ImageOps
 
@@ -536,9 +538,9 @@ class ArchiveEntry:
 class ArchiveReader(ABC):
     """Read regular files from one archive container."""
 
-    def __init__(self, filename: str, data: bytes) -> None:
+    def __init__(self, filename: str, source: Path | bytes) -> None:
         self.filename = filename
-        self.data = data
+        self.source = source
 
     @classmethod
     @abstractmethod
@@ -550,6 +552,16 @@ class ArchiveReader(ABC):
         self, accept: Callable[[str], bool]
     ) -> Iterator[ArchiveEntry]:
         """Yield accepted regular files from the archive."""
+
+    @contextmanager
+    def binary_stream(self) -> Iterator[BinaryIO]:
+        """Open the archive source without buffering path-backed archives."""
+        if isinstance(self.source, Path):
+            with self.source.open("rb") as stream:
+                yield stream
+        else:
+            with io.BytesIO(self.source) as stream:
+                yield stream
 
     @staticmethod
     def _should_process(name: str, accept: Callable[[str], bool]) -> bool:
@@ -584,7 +596,9 @@ class TarArchiveReader(ArchiveReader):
         self, accept: Callable[[str], bool]
     ) -> Iterator[ArchiveEntry]:
         """Yield accepted regular tar members."""
-        with tarfile.open(fileobj=io.BytesIO(self.data), mode="r:*") as bundle:
+        with self.binary_stream() as stream, tarfile.open(
+            fileobj=stream, mode="r:*"
+        ) as bundle:
             members = sorted(bundle.getmembers(), key=lambda item: item.name)
             for member in members:
                 if not member.isfile():
@@ -609,7 +623,7 @@ class ZipArchiveReader(ArchiveReader):
         self, accept: Callable[[str], bool]
     ) -> Iterator[ArchiveEntry]:
         """Yield accepted regular ZIP members."""
-        with zipfile.ZipFile(io.BytesIO(self.data)) as bundle:
+        with self.binary_stream() as stream, zipfile.ZipFile(stream) as bundle:
             members = sorted(bundle.infolist(), key=lambda item: item.filename)
             for member in members:
                 if member.is_dir():
@@ -640,7 +654,8 @@ class SingleFileArchiveReader(ArchiveReader):
         name = self.filename[: -len(self.suffix)]
         if not self._should_process(name, accept):
             return
-        yield ArchiveEntry(name, self._decompress(self.data))
+        with self.binary_stream() as stream:
+            yield ArchiveEntry(name, self._decompress(stream.read()))
 
 
 class GzipArchiveReader(SingleFileArchiveReader):
@@ -704,11 +719,13 @@ def is_archive_name(filename: str) -> bool:
     return any(reader.matches(filename) for reader in ARCHIVE_READERS)
 
 
-def open_archive(filename: str, data: bytes) -> ArchiveReader | None:
-    """Create a reader for the archive filename, if supported."""
+def open_archive(
+    filename: str, source: Path | bytes
+) -> ArchiveReader | None:
+    """Create a reader for an archive path or in-memory archive bytes."""
     for reader in ARCHIVE_READERS:
         if reader.matches(filename):
-            return reader(filename, data)
+            return reader(filename, source)
     return None
 
 
@@ -777,11 +794,7 @@ class ArchiveIngestor:
     ) -> int:
         """Ingest all candidate files from one top-level archive."""
         logger.info("Reading archive %s", archive)
-        try:
-            data = archive.read_bytes()
-        except OSError as exc:
-            raise IngestError(f"cannot read archive {archive}: {exc}") from exc
-        reader = open_archive(archive.name, data)
+        reader = open_archive(archive.name, archive)
         if reader is None:
             raise IngestError(
                 f"cannot read archive {archive}: unsupported archive format"
@@ -927,6 +940,7 @@ class ArchiveIngestor:
             counter += 1
         used.add(candidate.casefold())
         return candidate
+
 
 def ingest_archives(
     archives: Sequence[Path],

@@ -23,9 +23,11 @@ Supported archive formats are ZIP (`.zip`), tar (`.tar`), compressed tar
 (`.tar.gz`, `.tgz`, `.tar.bz2`, `.tbz`, `.tbz2`, `.tar.xz`, `.txz`), and
 individually compressed files (`.gz`, `.bz2`, `.xz`). Archives inside archives
 are extracted recursively, so a tarball stored in a ZIP archive or a ZIP
-archive stored in a tarball is processed as well. Each nested archive adds its
-stem to the output name; for example, `photo.jpg` inside `inner.tar` inside
-`outer.zip` becomes `outer-inner-photo.webp`.
+archive stored in a tarball is processed as well. Each nested container archive
+adds its stem to the output name; for example, `photo.jpg` inside `inner.tar`
+inside `outer.zip` becomes `outer-inner-photo.webp`. Single-file compression
+wrappers (`.gz`, `.bz2`, `.xz`) do not add a name segment, so `photo.jpg.gz`
+inside `outer.zip` becomes `outer-photo.webp`.
 
 Standard formats are decoded with Pillow. RAW and HEIC/HEIF images use `rawpy`
 when installed, otherwise macOS `sips` or ImageMagick. PDF files are converted

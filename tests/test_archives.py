@@ -88,6 +88,40 @@ def test_ingest_reads_tar_archives(
     assert "Processed 1 archive(s)" in result.output
 
 
+def test_ingest_streams_top_level_archives(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Top-level archives are streamed instead of fully buffered."""
+    zip_archive = make_archive(
+        tmp_path / "pics.zip", {"photo.jpg": make_image()}
+    )
+    tar_archive = tmp_path / "photos.tar"
+    tar_archive.write_bytes(make_tar_bytes({"photo.jpg": make_image()}))
+    output = tmp_path / "webp"
+
+    def reject_read_bytes(self: Path) -> bytes:
+        raise AssertionError(f"archive was buffered: {self}")
+
+    monkeypatch.setattr(Path, "read_bytes", reject_read_bytes)
+
+    result = CliRunner().invoke(
+        cli,
+        [
+            "ingest",
+            "-o",
+            str(output),
+            str(zip_archive),
+            str(tar_archive),
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert sorted(path.name for path in output.iterdir()) == [
+        "photos-photo.webp",
+        "pics-photo.webp",
+    ]
+
+
 @pytest.mark.parametrize(
     ("suffix", "compress"),
     [
