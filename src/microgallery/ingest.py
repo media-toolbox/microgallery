@@ -780,6 +780,7 @@ class IngestPlan:
 
     archive_count: int
     item_count: int
+    failures: tuple[IngestFailure, ...] = field(default_factory=tuple)
 
 
 class ArchiveSweeper:
@@ -787,9 +788,11 @@ class ArchiveSweeper:
 
     def __init__(self, archives: Sequence[Path]) -> None:
         self.archives = archives
+        self.failures: list[IngestFailure] = []
 
     def sweep(self) -> IngestPlan:
         """Sweep all input sources and return the maximum item count."""
+        self.failures = []
         archive_count = 0
         item_count = 0
         for archive in self.archives:
@@ -806,7 +809,9 @@ class ArchiveSweeper:
                 ) from exc
             archive_count += archives
             item_count += items
-        return IngestPlan(archive_count, item_count)
+        return IngestPlan(
+            archive_count, item_count, tuple(self.failures)
+        )
 
     def scan_reader(
         self, display: str, reader: ArchiveReader, depth: int
@@ -833,10 +838,13 @@ class ArchiveSweeper:
                         nested_display, nested_reader, depth + 1
                     )
                 except Exception as exc:
-                    logger.debug(
-                        "Cannot read nested archive %s: %s",
+                    logger.warning(
+                        "Cannot read archive %s: %s",
                         nested_display,
                         exc,
+                    )
+                    self.failures.append(
+                        IngestFailure(nested_display, str(exc))
                     )
                     continue
                 archive_count += nested_archives
@@ -883,6 +891,7 @@ class ArchiveIngestor:
                 plan.item_count,
             )
             return IngestReport(
+                failures=list(plan.failures),
                 archive_count=plan.archive_count,
                 planned=plan.item_count,
                 dry_run=True,

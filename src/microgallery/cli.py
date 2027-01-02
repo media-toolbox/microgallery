@@ -209,8 +209,12 @@ class IngestOperation:
                 f"Dry run: would process {report.planned} image(s) from "
                 f"{report.archive_count} archive(s)."
             )
-            if report.planned == 0:
+            if report.planned == 0 and not report.failures:
                 click.echo("No supported images found.")
+            if report.failures:
+                raise click.ClickException(
+                    f"Failed to convert {len(report.failures)} image(s)."
+                )
             return
         click.echo(
             f"Converted {len(report.converted)} image(s) to "

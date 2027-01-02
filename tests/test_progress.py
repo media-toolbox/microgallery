@@ -140,3 +140,22 @@ dry_run = true
     assert "Dry run: would process 1 image(s) from 1 archive(s)." in result.output
     assert "Dry run: skipping gallery generation." in result.output
     assert not (tmp_path / "webp").exists()
+
+
+def test_ingest_dry_run_reports_corrupt_nested_archive(tmp_path: Path) -> None:
+    """Dry-run reports corrupt nested archives instead of silently skipping."""
+    archive = make_archive(
+        tmp_path / "outer.zip", {"inner.tar.gz": b"not a tar archive"}
+    )
+    output = tmp_path / "webp"
+
+    result = CliRunner().invoke(
+        cli, ["ingest", "--dry-run", "-o", str(output), str(archive)]
+    )
+
+    assert result.exit_code != 0
+    assert "Dry run: would process 0 image(s) from 1 archive(s)." in result.output
+    assert "Cannot read archive" in result.output
+    assert "Failed to convert 1 image(s)." in result.output
+    assert "No supported images found." not in result.output
+    assert not output.exists()
