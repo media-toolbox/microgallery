@@ -57,6 +57,25 @@ uvx microgallery ingest --output webp/ --overwrite \
   "Beautiful pics-20270101T181829Z-1-*.zip"
 ```
 
+## Progress and dry run
+
+Before converting images, `ingest` sweeps all input archives and nested
+archives to count the image items to process. During conversion it displays a
+`tqdm` progress bar on stderr while keeping log messages readable.
+
+Use `--dry-run` to run only the sweep and report how many images and archives
+would be processed without creating the output folder, writing files, or
+converting images:
+
+```sh
+uvx microgallery ingest --dry-run --output webp/ \
+  "Beautiful pics-20270101T181829Z-1-*.zip"
+```
+
+The same option can be enabled with `dry_run = true` in `[ingest]` of
+`mgproject.toml`. When running `microgallery process` in dry-run mode, gallery
+generation is skipped as well.
+
 ## Resize images
 
 Use `--resize` to reduce image dimensions while preserving the original aspect

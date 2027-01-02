@@ -7,13 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Changed
+
+- **CLI:** Configured standard logging with timestamps, logger names, and log levels.
+
+## 2027/01/02 v0.1.0
+
 ### Added
 
 - **CLI:** Added `microgallery init` to create a blueprint `mgproject.toml` in the working directory.
 - **CLI:** Added `microgallery process` to run ingest and index from `mgproject.toml`.
 - **Configuration:** Added `mgproject.toml` support for all `ingest` and `index` parameters, with CLI overrides.
-- **Ingest:** Added a single-step ImageMagick resize and WebP conversion path for RAW and HEIF images.
+- **Docs:** Added a prior-art survey of self-hosted photo libraries and static gallery generators in `docs/prior-art.md`.
+- **Ingest:** Added `--dry-run` to emulate ingest after sweeping input sources.
+- **Ingest:** Added a `tqdm` progress bar to ingest operations with log-compatible output.
 - **Ingest:** Added support for tar, compressed tar, gzip, bzip2, and xz archives, including recursively nested archives.
+- **Ingest:** Added a single-step ImageMagick resize and WebP conversion path for RAW and HEIF images.
 
 ## 2027/01/02 v0.0.1
 

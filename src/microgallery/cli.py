@@ -5,13 +5,14 @@ from __future__ import annotations
 import glob
 import logging
 import os
+import sys
 from collections.abc import Callable, Sequence
 from dataclasses import replace
 from pathlib import Path
-from types import TracebackType
 from typing import TypeVar
 
 import click
+from tqdm import tqdm
 
 from . import __version__
 from .config import (
@@ -23,35 +24,41 @@ from .config import (
     discover_config,
 )
 from .index import GalleryBuildError, GalleryDefaults, build_gallery
-from .ingest import ArchiveIngestor, IngestError, IngestReport
+from .ingest import (
+    ArchiveIngestor,
+    ArchiveSweeper,
+    IngestError,
+    IngestReport,
+)
 from .resize import ResizeError, ResizeSpec
 
 ConfigT = TypeVar("ConfigT")
 
 
-class ProgressLog:
-    """Context manager emitting microgallery INFO logs to stderr."""
+LOG_FORMAT = "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
 
-    def __enter__(self) -> ProgressLog:
-        self.logger = logging.getLogger("microgallery")
-        self.handler = logging.StreamHandler()
-        self.handler.setFormatter(logging.Formatter("%(message)s"))
-        self.previous_level = self.logger.level
-        self.previous_propagate = self.logger.propagate
-        self.logger.addHandler(self.handler)
-        self.logger.setLevel(logging.INFO)
-        self.logger.propagate = False
-        return self
 
-    def __exit__(
-        self,
-        exc_type: type[BaseException] | None,
-        exc_value: BaseException | None,
-        traceback: TracebackType | None,
-    ) -> None:
-        self.logger.removeHandler(self.handler)
-        self.logger.setLevel(self.previous_level)
-        self.logger.propagate = self.previous_propagate
+class ProgressLogHandler(logging.StreamHandler):
+    """Stream log records above an active tqdm progress bar."""
+
+    def emit(self, record: logging.LogRecord) -> None:
+        try:
+            tqdm.write(self.format(record), file=self.stream)
+            self.flush()
+        except Exception:
+            self.handleError(record)
+
+
+def configure_logging() -> None:
+    """Configure standard logging with timestamps for CLI output."""
+    handler = ProgressLogHandler()
+    handler.setFormatter(logging.Formatter(LOG_FORMAT))
+    logging.basicConfig(
+        level=logging.INFO,
+        format=LOG_FORMAT,
+        handlers=[handler],
+        force=True,
+    )
 
 
 class ArchivePatterns:
@@ -159,20 +166,44 @@ class IngestOperation:
             )
         try:
             expanded = ArchivePatterns(self.config.archives).expand()
-            with ProgressLog():
-                return ArchiveIngestor(
-                    self.config.output_dir,
-                    quality=self.config.quality,
-                    lossless=self.config.lossless,
-                    compression=self.config.compression,
-                    resize=self.config.resize,
-                    overwrite=self.config.overwrite,
-                ).ingest(expanded)
+            ingestor = ArchiveIngestor(
+                self.config.output_dir,
+                quality=self.config.quality,
+                lossless=self.config.lossless,
+                compression=self.config.compression,
+                resize=self.config.resize,
+                overwrite=self.config.overwrite,
+            )
+            if self.config.dry_run:
+                return ingestor.ingest(expanded, dry_run=True)
+            plan = ArchiveSweeper(expanded).sweep()
+            with tqdm(
+                total=plan.item_count,
+                desc="Ingesting images",
+                unit="image",
+                file=sys.stderr,
+                disable=plan.item_count == 0,
+            ) as progress:
+                return ingestor.ingest(
+                    expanded, progress=progress.update
+                )
         except (IngestError, OSError) as exc:
             raise click.ClickException(str(exc)) from exc
 
     def report(self, report: IngestReport) -> None:
         """Display ingest results and fail when conversions failed."""
+        if report.dry_run:
+            click.echo(
+                f"Dry run: would process {report.planned} image(s) from "
+                f"{report.archive_count} archive(s)."
+            )
+            if report.planned == 0 and not report.failures:
+                click.echo("No supported images found.")
+            if report.failures:
+                raise click.ClickException(
+                    f"Failed to convert {len(report.failures)} image(s)."
+                )
+            return
         click.echo(
             f"Converted {len(report.converted)} image(s) to "
             f"{self.config.output_dir}."
@@ -213,6 +244,7 @@ class IndexOperation:
 @click.version_option(__version__, prog_name="microgallery")
 def cli() -> None:
     """Create a compact WebP photo gallery."""
+    configure_logging()
 
 
 @cli.command()
@@ -272,6 +304,11 @@ def init() -> None:
     help="Overwrite existing output images instead of skipping them.",
 )
 @click.option(
+    "--dry-run/--no-dry-run",
+    default=None,
+    help="Sweep inputs and report what would be processed without converting.",
+)
+@click.option(
     "--config",
     "config_path",
     type=click.Path(exists=True, dir_okay=False, path_type=Path),
@@ -285,6 +322,7 @@ def ingest(
     compression: int | None,
     resize_expression: str | None,
     overwrite: bool | None,
+    dry_run: bool | None,
     config_path: Path | None,
 ) -> None:
     """Extract images from archives and convert them to WebP."""
@@ -308,6 +346,7 @@ def ingest(
         ),
         resize=resize,
         overwrite=overwrite if overwrite is not None else defaults.overwrite,
+        dry_run=dry_run if dry_run is not None else defaults.dry_run,
     )
     IngestOperation(config).execute()
 
@@ -402,6 +441,9 @@ def process(config_path: Path | None) -> None:
             "[ingest].archives must configure at least one archive"
         )
     IngestOperation(project.ingest).execute()
+    if project.ingest.dry_run:
+        click.echo("Dry run: skipping gallery generation.")
+        return
     # Default the gallery folder to the ingest output when omitted.
     index_config = project.index
     if index_config.folder is None:

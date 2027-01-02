@@ -112,6 +112,9 @@ class IngestReport:
     converted: list[Path] = field(default_factory=list)
     skipped: list[Path] = field(default_factory=list)
     failures: list[IngestFailure] = field(default_factory=list)
+    archive_count: int = 0
+    planned: int = 0
+    dry_run: bool = False
 
 
 class ImageConverter:
@@ -580,12 +583,20 @@ class ImageConverter:
             raise RuntimeError(f"cannot open decoded image: {exc}") from exc
 
 
-@dataclass(frozen=True)
 class ArchiveEntry:
-    """A regular file found inside an archive."""
+    """A regular file found inside an archive with lazily loaded bytes."""
 
-    name: str
-    data: bytes
+    def __init__(self, name: str, loader: Callable[[], bytes]) -> None:
+        self.name = name
+        self.loader = loader
+        self.cached: bytes | None = None
+
+    @property
+    def data(self) -> bytes:
+        """Return member bytes, loading them on first access."""
+        if self.cached is None:
+            self.cached = self.loader()
+        return self.cached
 
 
 class ArchiveReader(ABC):
@@ -658,10 +669,19 @@ class TarArchiveReader(ArchiveReader):
                     continue
                 if not self._should_process(member.name, accept):
                     continue
-                extracted = bundle.extractfile(member)
-                if extracted is None:
-                    continue
-                yield ArchiveEntry(member.name, extracted.read())
+                yield ArchiveEntry(
+                    member.name,
+                    lambda selected=member: self.read_member(bundle, selected),
+                )
+
+    @staticmethod
+    def read_member(bundle: tarfile.TarFile, member: tarfile.TarInfo) -> bytes:
+        """Read one regular tar member from an open bundle."""
+        extracted = bundle.extractfile(member)
+        if extracted is None:
+            raise RuntimeError(f"cannot extract {member.name}")
+        with extracted:
+            return extracted.read()
 
 
 class ZipArchiveReader(ArchiveReader):
@@ -683,7 +703,10 @@ class ZipArchiveReader(ArchiveReader):
                     continue
                 if not self._should_process(member.filename, accept):
                     continue
-                yield ArchiveEntry(member.filename, bundle.read(member))
+                yield ArchiveEntry(
+                    member.filename,
+                    lambda selected=member: bundle.read(selected),
+                )
 
 
 class SingleFileArchiveReader(ArchiveReader):
@@ -707,8 +730,12 @@ class SingleFileArchiveReader(ArchiveReader):
         name = self.filename[: -len(self.suffix)]
         if not self._should_process(name, accept):
             return
+        yield ArchiveEntry(name, self.read_content)
+
+    def read_content(self) -> bytes:
+        """Read and decompress the contained file."""
         with self.binary_stream() as stream:
-            yield ArchiveEntry(name, self._decompress(stream.read()))
+            return self._decompress(stream.read())
 
 
 class GzipArchiveReader(SingleFileArchiveReader):
@@ -800,6 +827,86 @@ def is_image_name(filename: str) -> bool:
     return path.suffix.lower() in IMAGE_EXTENSIONS
 
 
+@dataclass(frozen=True)
+class IngestPlan:
+    """Input archives and image items discovered by a pre-ingest sweep."""
+
+    archive_count: int
+    item_count: int
+    failures: tuple[IngestFailure, ...] = field(default_factory=tuple)
+
+
+class ArchiveSweeper:
+    """Count archives and image items without converting any images."""
+
+    def __init__(self, archives: Sequence[Path]) -> None:
+        self.archives = archives
+        self.failures: list[IngestFailure] = []
+
+    def sweep(self) -> IngestPlan:
+        """Sweep all input sources and return the maximum item count."""
+        self.failures = []
+        archive_count = 0
+        item_count = 0
+        for archive in self.archives:
+            reader = open_archive(archive.name, archive)
+            if reader is None:
+                raise IngestError(
+                    f"cannot read archive {archive}: unsupported archive format"
+                )
+            try:
+                archives, items = self.scan_reader(str(archive), reader, 0)
+            except Exception as exc:
+                raise IngestError(
+                    f"cannot read archive {archive}: {exc}"
+                ) from exc
+            archive_count += archives
+            item_count += items
+        return IngestPlan(
+            archive_count, item_count, tuple(self.failures)
+        )
+
+    def scan_reader(
+        self, display: str, reader: ArchiveReader, depth: int
+    ) -> tuple[int, int]:
+        """Count image items and nested archives in an open reader."""
+        archive_count = 1
+        item_count = 0
+
+        def accept(name: str) -> bool:
+            return is_image_name(name) or is_archive_name(name)
+
+        for entry in reader.iter_files(accept):
+            if is_archive_name(entry.name):
+                if depth >= MAX_ARCHIVE_DEPTH:
+                    continue
+                nested_display = f"{display}:{entry.name}"
+                try:
+                    nested_reader = open_archive(
+                        Path(entry.name).name, entry.data
+                    )
+                    if nested_reader is None:
+                        continue
+                    nested_archives, nested_items = self.scan_reader(
+                        nested_display, nested_reader, depth + 1
+                    )
+                except Exception as exc:
+                    logger.debug(
+                        "Cannot read archive %s: %s",
+                        nested_display,
+                        exc,
+                    )
+                    self.failures.append(
+                        IngestFailure(nested_display, str(exc))
+                    )
+                    continue
+                archive_count += nested_archives
+                item_count += nested_items
+            elif is_image_name(entry.name):
+                item_count += 1
+        return archive_count, item_count
+
+
 class ArchiveIngestor:
     """Extract images from archives and convert them to WebP."""
 
@@ -821,8 +928,33 @@ class ArchiveIngestor:
             resize=resize,
         )
 
-    def ingest(self, archives: Sequence[Path]) -> IngestReport:
+    def ingest(
+        self,
+        archives: Sequence[Path],
+        *,
+        dry_run: bool = False,
+        progress: Callable[[int], None] | None = None,
+    ) -> IngestReport:
         """Ingest all images from the given archives recursively."""
+        if dry_run:
+            plan = ArchiveSweeper(archives).sweep()
+            for failure in plan.failures:
+                logger.warning(
+                    "Cannot read archive %s: %s",
+                    failure.source,
+                    failure.reason,
+                )
+            logger.info(
+                "Swept %d archive(s): %d image(s) to process.",
+                plan.archive_count,
+                plan.item_count,
+            )
+            return IngestReport(
+                failures=list(plan.failures),
+                archive_count=plan.archive_count,
+                planned=plan.item_count,
+                dry_run=True,
+            )
         report = IngestReport()
         self.output_dir.mkdir(parents=True, exist_ok=True)
         used_stems: set[str] = set()
@@ -830,9 +962,10 @@ class ArchiveIngestor:
 
         for archive in archives:
             archive_count += self._ingest_archive(
-                archive, report, used_stems
+                archive, report, used_stems, progress
             )
 
+        report.archive_count = archive_count
         logger.info(
             "Processed %d archive(s): %d converted, %d skipped, %d failed.",
             archive_count,
@@ -843,7 +976,11 @@ class ArchiveIngestor:
         return report
 
     def _ingest_archive(
-        self, archive: Path, report: IngestReport, used_stems: set[str]
+        self,
+        archive: Path,
+        report: IngestReport,
+        used_stems: set[str],
+        progress: Callable[[int], None] | None,
     ) -> int:
         """Ingest all candidate files from one top-level archive."""
         logger.info("Reading archive %s", archive)
@@ -857,7 +994,13 @@ class ArchiveIngestor:
             prefix = (archive_stem(archive.name),)
         try:
             return self._ingest_reader(
-                str(archive), reader, prefix, report, used_stems, depth=0
+                str(archive),
+                reader,
+                prefix,
+                report,
+                used_stems,
+                depth=0,
+                progress=progress,
             )
         except IngestError:
             raise
@@ -872,6 +1015,7 @@ class ArchiveIngestor:
         report: IngestReport,
         used_stems: set[str],
         depth: int,
+        progress: Callable[[int], None] | None,
     ) -> int:
         """Process images and nested archives from an open archive reader."""
         archive_count = 1
@@ -889,10 +1033,18 @@ class ArchiveIngestor:
                     )
                     continue
                 archive_count += self._ingest_nested_archive(
-                    display, entry, prefix, report, used_stems, depth
+                    display,
+                    entry,
+                    prefix,
+                    report,
+                    used_stems,
+                    depth,
+                    progress,
                 )
             elif is_image_name(entry.name):
-                self._ingest_image(display, entry, prefix, report, used_stems)
+                self._ingest_image(
+                    display, entry, prefix, report, used_stems, progress
+                )
         return archive_count
 
     def _ingest_nested_archive(
@@ -903,17 +1055,18 @@ class ArchiveIngestor:
         report: IngestReport,
         used_stems: set[str],
         depth: int,
+        progress: Callable[[int], None] | None,
     ) -> int:
         """Process a nested archive and return the archive count."""
         nested_display = f"{parent_display}:{entry.name}"
-        reader = open_archive(Path(entry.name).name, entry.data)
-        if reader is None:
-            return 0
-        nested_prefix = prefix
-        if not isinstance(reader, SingleFileArchiveReader):
-            nested_prefix = prefix + (archive_stem(entry.name),)
-        logger.info("Reading archive %s", nested_display)
         try:
+            reader = open_archive(Path(entry.name).name, entry.data)
+            if reader is None:
+                return 0
+            nested_prefix = prefix
+            if not isinstance(reader, SingleFileArchiveReader):
+                nested_prefix = prefix + (archive_stem(entry.name),)
+            logger.info("Reading archive %s", nested_display)
             return self._ingest_reader(
                 nested_display,
                 reader,
@@ -921,6 +1074,7 @@ class ArchiveIngestor:
                 report,
                 used_stems,
                 depth=depth + 1,
+                progress=progress,
             )
         except Exception as exc:
             logger.warning("Cannot read archive %s: %s", nested_display, exc)
@@ -934,8 +1088,11 @@ class ArchiveIngestor:
         prefix: tuple[str, ...],
         report: IngestReport,
         used_stems: set[str],
+        progress: Callable[[int], None] | None,
     ) -> None:
         """Convert one archived image and write it to the output folder."""
+        if progress is not None:
+            progress(1)
         source = f"{display}:{entry.name}"
         base_stem = "-".join((*prefix, Path(entry.name).stem))
         stem = self._unique_stem(base_stem, used_stems)
@@ -1003,6 +1160,8 @@ def ingest_archives(
     compression: int = 4,
     resize: ResizeSpec | None = None,
     overwrite: bool = False,
+    dry_run: bool = False,
+    progress: Callable[[int], None] | None = None,
 ) -> IngestReport:
     """Extract images from archives and convert them to WebP."""
     return ArchiveIngestor(
@@ -1012,4 +1171,4 @@ def ingest_archives(
         compression=compression,
         resize=resize,
         overwrite=overwrite,
-    ).ingest(archives)
+    ).ingest(archives, dry_run=dry_run, progress=progress)

@@ -2,6 +2,7 @@
 
 import io
 import os
+import re
 import stat
 import sys
 import zipfile
@@ -877,6 +878,22 @@ def test_ingest_logs_progress(tmp_path: Path) -> None:
     assert "Converting" in result.output
     assert "Wrote" in result.output
     assert "Processed 1 archive(s): 1 converted, 0 skipped, 0 failed." in result.output
+
+
+def test_ingest_logs_timestamps(tmp_path: Path) -> None:
+    """Log lines include timestamps, logger name, and level."""
+    archive = make_archive(tmp_path / "log.zip", {"photo.jpg": make_image()})
+
+    result = CliRunner().invoke(
+        cli, ["ingest", "-o", str(tmp_path / "webp"), str(archive)]
+    )
+
+    assert result.exit_code == 0
+    assert re.search(
+        r"(?:^|\r)\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2},\d{3} - "
+        r"microgallery\.ingest - INFO - Reading archive ",
+        result.output,
+    )
 
 
 def test_ingest_converts_additional_standard_formats(tmp_path: Path) -> None:
