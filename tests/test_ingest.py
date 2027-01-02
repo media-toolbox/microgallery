@@ -204,6 +204,10 @@ def test_ingest_passes_compression_settings(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Quality, lossless mode, and compression effort reach the WebP encoder."""
+    monkeypatch.setattr(
+        "microgallery.ingest.PyvipsBackend.convert",
+        lambda self, data, ext: None,
+    )
     archive = make_archive(tmp_path / "settings.zip", {"photo.jpg": make_image()})
     output = tmp_path / "webp"
     encoder_options: dict[str, object] = {}
@@ -295,6 +299,10 @@ def test_ingest_uses_jpeg_draft_when_resizing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """JPEG decoding requests a reduced draft size before resizing."""
+    monkeypatch.setattr(
+        "microgallery.ingest.PyvipsBackend.convert",
+        lambda self, data, ext: None,
+    )
     archive = make_archive(
         tmp_path / "draft.zip", {"photo.jpg": make_sized_jpeg(400, 200)}
     )

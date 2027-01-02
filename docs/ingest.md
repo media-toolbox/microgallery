@@ -32,14 +32,22 @@ inside `outer.zip` becomes `outer-inner-photo.webp`. Single-file compression
 wrappers (`.gz`, `.bz2`, `.xz`) do not add a name segment, so `photo.jpg.gz`
 inside `outer.zip` becomes `outer-photo.webp`.
 
-Standard formats are decoded with Pillow. RAW and HEIC/HEIF images use
-ImageMagick when available to apply EXIF orientation, resize, and encode WebP in
-a single operation. If ImageMagick is unavailable or cannot decode the input,
-microgallery falls back to `rawpy` when installed, otherwise macOS `sips` or
-ImageMagick decode followed by Pillow resizing and encoding. PDF files are
-converted with `pdf2image` and poppler; their first-page handling follows
-`gallery-maker`'s `fix_images()` implementation in `vedranaa/gallery_maker`.
-EXIF orientation is applied before resizing and conversion.
+When `pyvips` and libvips are installed, microgallery uses libvips as its
+preferred backend for resizing and encoding images to WebP. Install the optional
+extra with `pip install "microgallery[pyvips]"`, or make it available to
+`uvx` with `uvx --with "pyvips[binary]" microgallery ingest ...`. The bundled
+libvips binary includes common formats such as JPEG, PNG, WebP, TIFF, and HEIF,
+but may not include RAW or PDF loaders depending on the platform build.
+
+If pyvips is unavailable or cannot decode an input, standard formats are
+decoded with Pillow. RAW and HEIC/HEIF images use ImageMagick when available to
+apply EXIF orientation, resize, and encode WebP in a single operation. If
+ImageMagick is unavailable or cannot decode the input, microgallery falls back
+to `rawpy` when installed, otherwise macOS `sips` or ImageMagick decode followed
+by Pillow resizing and encoding. PDF files are converted with `pdf2image` and
+poppler; their first-page handling follows `gallery-maker`'s `fix_images()`
+implementation in `vedranaa/gallery_maker`. EXIF orientation is applied before
+resizing and conversion.
 
 Output files are named `<archive-stem>-<member-stem>.webp`, for example
 `Beautiful pics-20270101T181829Z-1-001-A02A4044.webp`. If two members within the
