@@ -238,6 +238,7 @@ def test_ingest_passes_compression_settings(
     assert encoder_options["quality"] == 70
     assert encoder_options["lossless"] is True
     assert encoder_options["method"] == 6
+    assert "using pillow" in result.output
 
 
 def test_ingest_supports_lossless_webp(tmp_path: Path) -> None:

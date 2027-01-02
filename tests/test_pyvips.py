@@ -104,6 +104,7 @@ def test_pyvips_backend_is_preferred(monkeypatch: pytest.MonkeyPatch) -> None:
 
     assert result == b"pyvips-webp"
     assert captured == {"data": b"image data", "extension": ".cr3"}
+    assert converter.last_backend == "pyvips"
 
 
 def test_pyvips_backend_resizes_and_encodes_with_options(
@@ -184,3 +185,86 @@ def test_pyvips_real_conversion_when_available() -> None:
     with Image.open(io.BytesIO(result)) as image:
         assert image.format == "WEBP"
         assert image.size == (20, 10)
+
+
+def test_converter_records_imagemagick_backend(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """External ImageMagick conversion reports the imagemagick backend."""
+    converter = ImageConverter()
+    monkeypatch.setattr(converter.pyvips, "convert", lambda data, ext: None)
+    monkeypatch.setattr(
+        converter,
+        "convert_external_with_imagemagick",
+        lambda data, ext: b"magick-webp",
+    )
+
+    result = converter.convert(b"raw", ".cr3")
+
+    assert result == b"magick-webp"
+    assert converter.last_backend == "imagemagick"
+
+
+def test_converter_records_pillow_and_decoder_backends(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Fallback conversion reports Pillow and the external decoder used."""
+    converter = ImageConverter()
+    monkeypatch.setattr(converter.pyvips, "convert", lambda data, ext: None)
+    monkeypatch.setattr(
+        converter, "_encode_webp", lambda image: b"pillow-webp"
+    )
+    image = Image.new("RGB", (4, 3))
+
+    monkeypatch.setattr(
+        converter, "_load_standard", lambda data, ext: (image, None)
+    )
+    assert converter.convert(b"png", ".png") == b"pillow-webp"
+    assert converter.last_backend == "pillow"
+
+    monkeypatch.setattr(
+        converter,
+        "convert_external_with_imagemagick",
+        lambda data, ext: None,
+    )
+
+    def rawpy(source: Path, workdir: Path) -> tuple[Image.Image, None]:
+        return image, None
+
+    def unavailable(
+        source: Path, workdir: Path
+    ) -> tuple[Image.Image, None]:
+        raise RuntimeError("unavailable")
+
+    monkeypatch.setattr(
+        converter, "_load_external_with_rawpy", rawpy
+    )
+    monkeypatch.setattr(
+        converter, "_load_external_with_sips", unavailable
+    )
+    monkeypatch.setattr(
+        converter, "_load_external_with_imagemagick", unavailable
+    )
+    assert converter.convert(b"raw", ".cr3") == b"pillow-webp"
+    assert converter.last_backend == "rawpy+pillow"
+
+
+def test_ingest_logs_pyvips_backend(tmp_path: Path) -> None:
+    """Successful ingest logs identify pyvips as the conversion backend."""
+    import zipfile
+
+    from click.testing import CliRunner
+
+    from microgallery.cli import cli
+
+    archive = tmp_path / "pics.zip"
+    with zipfile.ZipFile(archive, "w") as bundle:
+        bundle.writestr("photo.jpg", make_image())
+
+    result = CliRunner().invoke(
+        cli, ["ingest", "-o", str(tmp_path / "webp"), str(archive)]
+    )
+
+    assert result.exit_code == 0, result.output
+    assert "Converting " in result.output
+    assert "using pyvips" in result.output
