@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 2027/01/02 v0.1.0
+
 ### Added
 
 - **CLI:** Added `microgallery init` to create a blueprint `mgproject.toml` in the working directory.
