@@ -32,6 +32,10 @@ same metadata as the `microgallery ingest` summary. Use `--extra-html HTML` or
 the Info dialog instead. Without metadata or custom HTML, the dialog explains
 that no information is available.
 
+The hamburger menu also contains **About**, which describes the microgallery
+project and links to its GitHub repository, issue tracker, and Read the Docs
+documentation.
+
 The `gallery-maker` dependency is pinned to the `media-toolbox/gallery-maker`
 fork until WebP support is available upstream.
 

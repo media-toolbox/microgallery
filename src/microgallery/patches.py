@@ -168,6 +168,39 @@ INFO_MODAL_HTML = """\
   </div>
 </div>"""
 
+MICROGALLERY_URL = "https://github.com/media-toolbox/microgallery"
+MICROGALLERY_DOCS_URL = "https://microgallery.readthedocs.io/"
+
+ABOUT_MENU_ITEM_HTML = """\
+<button class="mg-menu-item" type="button" role="menuitem" onclick="mgOpenAbout()">About</button>"""
+
+ABOUT_MODAL_HTML = f"""\
+<div id="mg-about-modal" class="mg-modal" role="dialog" aria-modal="true" aria-labelledby="mg-about-title" onclick="if (event.target === this) {{ mgCloseAbout(); }}">
+  <div class="mg-modal-content">
+    <button class="mg-modal-close" type="button" aria-label="Close" onclick="mgCloseAbout()">×</button>
+    <h2 id="mg-about-title">About</h2>
+    <div id="mg-about-content" class="mg-about">
+      <p><strong>microgallery</strong> turns camera archives into a compact, self-contained WebP photo gallery with a single static <code>index.html</code>.</p>
+      <p>Find the project resources online:</p>
+      <ul>
+        <li><a href="{MICROGALLERY_URL}" target="_blank" rel="noopener noreferrer">GitHub repository</a></li>
+        <li><a href="{MICROGALLERY_URL}/issues" target="_blank" rel="noopener noreferrer">Issue tracker</a></li>
+        <li><a href="{MICROGALLERY_DOCS_URL}" target="_blank" rel="noopener noreferrer">Read the Docs</a></li>
+      </ul>
+      <p>Licensed under the GNU Affero General Public License v3.0 or later.</p>
+    </div>
+  </div>
+</div>"""
+
+ABOUT_SCRIPT = """\
+function mgOpenAbout() {
+  mgSetMenu(false);
+  mgShowModal("mg-about-modal");
+}
+function mgCloseAbout() {
+  mgHideModal("mg-about-modal");
+}"""
+
 KEYBOARD_NAVIGATION_SCRIPT = """\
 (function () {
   var modal = document.getElementById("modal01");
@@ -272,6 +305,7 @@ def patch_gallery(target: Path, *, extra_html: str | None = None) -> Path:
     soup = BeautifulSoup(target.read_text(encoding="utf-8"), "html.parser")
     patch_keyboard_navigation(soup)
     patch_menu(soup, extra_html=extra_html)
+    patch_about(soup)
     target.write_text(str(soup), encoding="utf-8")
     return target
 
@@ -318,6 +352,16 @@ def patch_menu(soup: BeautifulSoup, *, extra_html: str | None = None) -> None:
     while modal.contents:
         body.append(modal.contents[0].extract())
     _append_script(soup, MENU_SCRIPT)
+
+
+def patch_about(soup: BeautifulSoup) -> None:
+    """Add the About menu item and project information dialog."""
+    dropdown = soup.find(id="mg-menu-dropdown")
+    if dropdown is None or soup.find(id="mg-about-modal") is not None:
+        return
+    _append_fragment(soup, dropdown, ABOUT_MENU_ITEM_HTML)
+    _append_fragment(soup, soup.body or soup, ABOUT_MODAL_HTML)
+    _append_script(soup, ABOUT_SCRIPT)
 
 
 def patch_keyboard_navigation(soup: BeautifulSoup) -> None:

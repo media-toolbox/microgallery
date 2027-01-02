@@ -1,19 +1,5 @@
 # Backlog
 
-## Iteration +3
-
-Make all changes to `gallery-maker` in form of local HTML patches
-that augment the final HTML file using BeatifulSoup4 at the
-end of `build_gallery`, possibly by calling out to
-a dedicated helper function `patch_gallery()` that bundles
-all individual patches. Do not submit PRs to the upstream
-project yet. Please keep patches for individual features
-separate.
-
-- UI extras: Another hamburger menu item "About" could
-  inform about the microgallery project and link to its resources
-  on GitHub or Read the Docs.
-
 ## Iteration +4
 - Service: When aiming at Privacy++, make sure nothing gets
   cached on downstream HTTP intermediaries nor user devices.

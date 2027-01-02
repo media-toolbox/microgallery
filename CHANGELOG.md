@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Index:** Added an About dialog with project information and resource links.
 - **Index:** Added an information dialog that renders ingest statistics from metadata.
 - **Index:** Added keyboard navigation with arrow keys that opens, closes, and steps through the zoom modal.
 - **Ingest:** Added a humanized summary and input/output detail table with processed-item timing statistics to `ingest` output.
