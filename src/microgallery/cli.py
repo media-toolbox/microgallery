@@ -7,18 +7,22 @@ import logging
 import os
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import replace
 from pathlib import Path
 
 import click
 
 from . import __version__
-from .index import (
-    GalleryBuildError,
-    GalleryDefaults,
-    GallerySettings,
-    build_gallery,
+from .config import (
+    CONFIG_FILENAME,
+    ConfigError,
+    IndexConfig,
+    IngestConfig,
+    ProjectConfig,
+    discover_config,
 )
-from .ingest import ArchiveIngestor, IngestError
+from .index import GalleryBuildError, GalleryDefaults, build_gallery
+from .ingest import ArchiveIngestor, IngestError, IngestReport
 from .resize import ResizeError, ResizeSpec
 
 
@@ -78,85 +82,51 @@ def _expand_archive_patterns(patterns: tuple[Path, ...]) -> tuple[Path, ...]:
     return tuple(archives)
 
 
-@cli.command()
-@click.argument(
-    "archives",
-    nargs=-1,
-    required=True,
-    type=click.Path(path_type=Path),
-)
-@click.option(
-    "-o",
-    "--output",
-    "output_dir",
-    type=click.Path(file_okay=False, path_type=Path),
-    default=Path("webp"),
-    show_default=True,
-    help="Folder where the converted WebP images are written.",
-)
-@click.option(
-    "--quality",
-    type=click.IntRange(1, 100),
-    default=85,
-    show_default=True,
-    help="WebP quality (1-100); compression effort with --lossless.",
-)
-@click.option(
-    "--lossless/--lossy",
-    default=False,
-    show_default=True,
-    help="Encode lossless WebP images instead of lossy images.",
-)
-@click.option(
-    "--compression",
-    type=click.IntRange(0, 6),
-    default=4,
-    show_default=True,
-    help="WebP compression effort (0=fastest, 6=slowest/best); applies to both modes.",
-)
-@click.option(
-    "--resize",
-    "resize_expression",
-    metavar="SPEC",
-    help="Resize preserving proportions: 25%, 240x, x480, or 240x480.",
-)
-@click.option(
-    "--overwrite",
-    is_flag=True,
-    help="Overwrite existing output images instead of skipping them.",
-)
-def ingest(
-    archives: tuple[Path, ...],
-    output_dir: Path,
-    quality: int,
-    lossless: bool,
-    compression: int,
-    resize_expression: str | None,
-    overwrite: bool,
-) -> None:
-    """Extract images from ZIP archives and convert them to WebP."""
+def _load_config(
+    config_path: Path | None, *, required: bool
+) -> ProjectConfig | None:
+    """Load an explicit or discovered project configuration."""
+    if config_path is not None:
+        path = config_path
+    else:
+        path = discover_config()
+        if path is None:
+            if required:
+                raise click.ClickException(
+                    f"configuration file not found in {Path.cwd()}; "
+                    "run 'microgallery init' first"
+                )
+            return None
     try:
-        resize = (
-            ResizeSpec.parse(resize_expression)
-            if resize_expression is not None
-            else None
+        return ProjectConfig.load(path)
+    except ConfigError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+
+def _perform_ingest(config: IngestConfig) -> IngestReport:
+    """Run an ingest operation for a fully resolved configuration."""
+    if not config.archives:
+        raise click.UsageError(
+            "Missing argument 'ARCHIVES...' and no [ingest].archives "
+            "configured"
         )
-    except ResizeError as exc:
-        raise click.BadParameter(str(exc), param_hint="'--resize'") from exc
     try:
-        expanded = _expand_archive_patterns(archives)
+        expanded = _expand_archive_patterns(config.archives)
         with _log_progress():
-            report = ArchiveIngestor(
-                output_dir,
-                quality=quality,
-                lossless=lossless,
-                compression=compression,
-                resize=resize,
-                overwrite=overwrite,
+            return ArchiveIngestor(
+                config.output_dir,
+                quality=config.quality,
+                lossless=config.lossless,
+                compression=config.compression,
+                resize=config.resize,
+                overwrite=config.overwrite,
             ).ingest(expanded)
     except (IngestError, OSError) as exc:
         raise click.ClickException(str(exc)) from exc
 
+
+def _report_ingest(report: IngestReport, output_dir: Path) -> None:
+    """Display ingest results and fail when conversions failed."""
     click.echo(f"Converted {len(report.converted)} image(s) to {output_dir}.")
     if report.skipped:
         click.echo(f"Skipped {len(report.skipped)} existing image(s).")
@@ -168,28 +138,138 @@ def ingest(
         )
 
 
+def _perform_index(config: IndexConfig) -> Path:
+    """Run a gallery index operation for a fully resolved configuration."""
+    if config.folder is None:
+        raise click.UsageError(
+            "Missing argument 'FOLDER' and no [index].folder configured"
+        )
+    try:
+        return build_gallery(config.folder, config.gallery_settings())
+    except (GalleryBuildError, OSError) as exc:
+        raise click.ClickException(str(exc)) from exc
+
+
+@cli.command()
+def init() -> None:
+    """Create a blueprint mgproject.toml in the working directory."""
+    path = Path.cwd() / CONFIG_FILENAME
+    try:
+        ProjectConfig.write_blueprint(path)
+    except ConfigError as exc:
+        raise click.ClickException(str(exc)) from exc
+    click.echo(f"Created {path.name}.")
+
+
+@cli.command()
+@click.argument(
+    "archives",
+    nargs=-1,
+    required=False,
+    type=click.Path(path_type=Path),
+)
+@click.option(
+    "-o",
+    "--output",
+    "output_dir",
+    type=click.Path(file_okay=False, path_type=Path),
+    default=None,
+    help="Folder where the converted WebP images are written [default: webp].",
+)
+@click.option(
+    "--quality",
+    type=click.IntRange(1, 100),
+    default=None,
+    help="WebP quality (1-100); compression effort with --lossless "
+    "[default: 85].",
+)
+@click.option(
+    "--lossless/--lossy",
+    default=None,
+    help="Encode lossless WebP images instead of lossy images.",
+)
+@click.option(
+    "--compression",
+    type=click.IntRange(0, 6),
+    default=None,
+    help="WebP compression effort (0=fastest, 6=slowest/best); applies to "
+    "both modes [default: 4].",
+)
+@click.option(
+    "--resize",
+    "resize_expression",
+    metavar="SPEC",
+    help="Resize preserving proportions: 25%, 240x, x480, or 240x480.",
+)
+@click.option(
+    "--overwrite/--no-overwrite",
+    default=None,
+    help="Overwrite existing output images instead of skipping them.",
+)
+@click.option(
+    "--config",
+    "config_path",
+    type=click.Path(exists=True, dir_okay=False, path_type=Path),
+    help=f"Project configuration file [default: ./{CONFIG_FILENAME} if present].",
+)
+def ingest(
+    archives: tuple[Path, ...],
+    output_dir: Path | None,
+    quality: int | None,
+    lossless: bool | None,
+    compression: int | None,
+    resize_expression: str | None,
+    overwrite: bool | None,
+    config_path: Path | None,
+) -> None:
+    """Extract images from archives and convert them to WebP."""
+    project = _load_config(config_path, required=False)
+    defaults = project.ingest if project is not None else IngestConfig()
+    try:
+        resize = (
+            ResizeSpec.parse(resize_expression)
+            if resize_expression is not None
+            else defaults.resize
+        )
+    except ResizeError as exc:
+        raise click.BadParameter(str(exc), param_hint="'--resize'") from exc
+    config = IngestConfig(
+        archives=archives or defaults.archives,
+        output_dir=output_dir if output_dir is not None else defaults.output_dir,
+        quality=quality if quality is not None else defaults.quality,
+        lossless=lossless if lossless is not None else defaults.lossless,
+        compression=(
+            compression if compression is not None else defaults.compression
+        ),
+        resize=resize,
+        overwrite=overwrite if overwrite is not None else defaults.overwrite,
+    )
+    report = _perform_ingest(config)
+    _report_ingest(report, config.output_dir)
+
+
 @cli.command()
 @click.argument(
     "folder",
+    required=False,
     type=click.Path(exists=True, file_okay=False, readable=True, path_type=Path),
 )
 @click.option(
     "--filename",
-    default=GalleryDefaults.filename,
-    show_default=True,
-    help="Generated HTML filename inside the photo folder.",
+    default=None,
+    help=f"Generated HTML filename inside the photo folder "
+    f"[default: {GalleryDefaults.filename}].",
 )
 @click.option(
     "--columns",
     type=click.IntRange(1, 4),
-    default=GalleryDefaults.columns,
-    show_default=True,
-    help="Number of columns in the gallery grid.",
+    default=None,
+    help=f"Number of columns in the gallery grid "
+    f"[default: {GalleryDefaults.columns}].",
 )
 @click.option(
     "--clickable/--no-clickable",
-    default=GalleryDefaults.clickable,
-    show_default=True,
+    default=None,
     help="Open a full-size preview when an image is clicked.",
 )
 @click.option(
@@ -204,28 +284,68 @@ def ingest(
     "--footer-text",
     help="Footer text. Defaults to a linked gallery-maker and microgallery credit.",
 )
+@click.option(
+    "--config",
+    "config_path",
+    type=click.Path(exists=True, dir_okay=False, path_type=Path),
+    help=f"Project configuration file [default: ./{CONFIG_FILENAME} if present].",
+)
 def index(
-    folder: Path,
-    filename: str,
-    columns: int,
-    clickable: bool,
+    folder: Path | None,
+    filename: str | None,
+    columns: int | None,
+    clickable: bool | None,
     window_title: str | None,
     gallery_title: str | None,
     footer_text: str | None,
+    config_path: Path | None,
 ) -> None:
     """Generate an index.html photo gallery for a folder of images."""
-    settings = GallerySettings(
-        filename=filename,
-        columns=columns,
-        clickable=clickable,
-        window_title=window_title,
-        gallery_title=gallery_title,
-        footer_text=footer_text,
+    project = _load_config(config_path, required=False)
+    defaults = project.index if project is not None else IndexConfig()
+    config = IndexConfig(
+        folder=folder if folder is not None else defaults.folder,
+        filename=filename if filename is not None else defaults.filename,
+        columns=columns if columns is not None else defaults.columns,
+        clickable=clickable if clickable is not None else defaults.clickable,
+        window_title=(
+            window_title if window_title is not None else defaults.window_title
+        ),
+        gallery_title=(
+            gallery_title
+            if gallery_title is not None
+            else defaults.gallery_title
+        ),
+        footer_text=(
+            footer_text if footer_text is not None else defaults.footer_text
+        ),
     )
-    try:
-        target = build_gallery(folder, settings)
-    except (GalleryBuildError, OSError) as exc:
-        raise click.ClickException(str(exc)) from exc
+    target = _perform_index(config)
+    click.echo(f"Created gallery at {target}.")
+
+
+@cli.command()
+@click.option(
+    "--config",
+    "config_path",
+    type=click.Path(exists=True, dir_okay=False, path_type=Path),
+    help=f"Project configuration file [default: ./{CONFIG_FILENAME}].",
+)
+def process(config_path: Path | None) -> None:
+    """Ingest images and generate the gallery using mgproject.toml."""
+    project = _load_config(config_path, required=True)
+    assert project is not None
+    if not project.ingest.archives:
+        raise click.ClickException(
+            "[ingest].archives must configure at least one archive"
+        )
+    report = _perform_ingest(project.ingest)
+    _report_ingest(report, project.ingest.output_dir)
+    # Default the gallery folder to the ingest output when omitted.
+    index_config = project.index
+    if index_config.folder is None:
+        index_config = replace(index_config, folder=project.ingest.output_dir)
+    target = _perform_index(index_config)
     click.echo(f"Created gallery at {target}.")
 
 

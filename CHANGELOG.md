@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Added
+
+- **CLI:** Added `microgallery init` to create a blueprint `mgproject.toml` in the working directory.
+- **CLI:** Added `microgallery process` to run ingest and index from `mgproject.toml`.
+- **Configuration:** Added `mgproject.toml` support for all `ingest` and `index` parameters, with CLI overrides.
+
 ## 2027/01/02 v0.0.1
 
 ### Added

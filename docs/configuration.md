@@ -1,0 +1,65 @@
+# Project configuration
+
+`mgproject.toml` stores all settings for `ingest` and `index` so a project can
+be processed with a single command.
+
+Create a blueprint in the working directory:
+
+```sh
+uvx microgallery init
+```
+
+`init` writes `mgproject.toml` and refuses to overwrite an existing file. The
+blueprint contains all supported options:
+
+```toml
+[ingest]
+archives = ["*.zip"]
+output = "webp"
+quality = 85
+lossless = false
+compression = 4
+# resize = "25%"
+overwrite = false
+
+[index]
+folder = "webp"
+filename = "index.html"
+columns = 4
+clickable = true
+# window_title = "Summer"
+# gallery_title = "Holiday photos"
+# footer_text = "Made with gallery-maker and microgallery."
+```
+
+Paths and archive glob patterns are resolved relative to the configuration
+file. A leading `~` expands to the user's home directory. The options match the
+flags of `microgallery ingest` and `microgallery index`:
+
+- `[ingest]`: `archives`, `output`, `quality`, `lossless`, `compression`,
+  `resize`, `overwrite`.
+- `[index]`: `folder`, `filename`, `columns`, `clickable`, `window_title`,
+  `gallery_title`, `footer_text`.
+
+## Process a project
+
+Run both ingest and index from `mgproject.toml`:
+
+```sh
+uvx microgallery process
+```
+
+The command reads `./mgproject.toml` by default; pass `--config PATH` to use a
+different file. When `[index].folder` is omitted, `process` indexes the
+`[ingest].output` folder.
+
+`microgallery ingest` and `microgallery index` also read `./mgproject.toml`
+when present, or an explicit `--config PATH` file. Positional arguments and
+command-line flags override the corresponding configuration values:
+
+```sh
+uvx microgallery ingest --overwrite "archive-*.zip"
+uvx microgallery index --columns 2
+```
+
+Without a configuration file, both commands keep their standalone defaults.

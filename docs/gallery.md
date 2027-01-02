@@ -6,6 +6,9 @@ Run `gallery-maker` on the WebP output folder through the `index` subcommand[^uv
 uvx microgallery index webp/
 ```
 
+The options can also be stored in an `mgproject.toml` file; see
+[Project configuration](configuration.md).
+
 The `index` command writes `index.html` into the photo folder. By default,
 both the HTML title and gallery heading are derived from the photo folder name
 as `Gallery for <dirname>`. If a timestamp is detected in the folder name or

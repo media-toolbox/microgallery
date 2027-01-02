@@ -7,6 +7,9 @@ uvx microgallery ingest --output webp/ \
   "Beautiful pics-20270101T181829Z-1-*.zip"
 ```
 
+The same parameters can be stored in an `mgproject.toml` file; see
+[Project configuration](configuration.md).
+
 Quoted wildcard patterns are expanded by the `ingest` command, so they work
 the same way on Linux, macOS, and Windows. A leading `~` also expands to the
 user's home directory, using `HOME` on Unix and `USERPROFILE` on Windows.
