@@ -94,7 +94,8 @@ Image conversion runs in parallel batches. The worker count is derived from
 available processor cores, capped at 32, while batch sizes are balanced across
 workers and kept small to bound memory use for large camera archives. Archive
 members are still discovered and assigned output names in deterministic order,
-and progress and failure reporting work across all batches.
+and progress and failure reporting work across all batches. Ingest logs the
+selected worker count and batch size before conversion starts.
 
 ## Ingest statistics
 

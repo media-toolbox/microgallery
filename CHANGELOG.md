@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **CLI:** Configured standard logging with timestamps, logger names, and log levels.
+- **Ingest:** Logged the selected worker count and batch size for parallel ingest.
 - **Docs:** Updated the prior-art survey with current tool status, additional applications, and mobile-app coverage.
 - **Ingest:** Included the selected conversion backend in conversion log messages.
 

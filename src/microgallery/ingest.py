@@ -1097,9 +1097,20 @@ class BatchProcessor:
 
     def __enter__(self) -> BatchProcessor:
         if self.planner.worker_count > 1:
+            logger.info(
+                "Using %d worker threads for parallel image conversion "
+                "(batch size %d).",
+                self.planner.worker_count,
+                self.planner.batch_size,
+            )
             self.executor = ThreadPoolExecutor(
                 max_workers=self.planner.worker_count,
                 thread_name_prefix="microgallery",
+            )
+        else:
+            logger.info(
+                "Using 1 worker in the main thread "
+                "(sequential image conversion)."
             )
         return self
 

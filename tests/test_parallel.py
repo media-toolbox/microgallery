@@ -112,3 +112,39 @@ def test_parallel_batches_preserve_failures(
     assert [p.name for p in output.iterdir() if p.name != ".mgingest"] == [
         "mixed-good.webp"
     ]
+
+
+def test_ingest_logs_worker_count_and_batch_size(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Parallel ingest logs its worker thread count and batch size."""
+    members = {
+        f"photo-{index}.jpg": make_image((index * 10, 60, 90))
+        for index in range(8)
+    }
+    archive = make_archive(tmp_path / "pics.zip", members)
+    output = tmp_path / "webp"
+    monkeypatch.setattr("microgallery.ingest.os.cpu_count", lambda: 4)
+
+    result = CliRunner().invoke(
+        cli, ["ingest", "-o", str(output), str(archive)]
+    )
+
+    assert result.exit_code == 0, result.output
+    assert "Using 4 worker threads" in result.output
+    assert "(batch size 2)." in result.output
+
+
+def test_ingest_logs_sequential_worker(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Single-item ingest logs main-thread sequential processing."""
+    archive = make_archive(tmp_path / "one.zip", {"photo.jpg": make_image()})
+    monkeypatch.setattr("microgallery.ingest.os.cpu_count", lambda: 1)
+
+    result = CliRunner().invoke(
+        cli, ["ingest", "-o", str(tmp_path / "webp"), str(archive)]
+    )
+
+    assert result.exit_code == 0, result.output
+    assert "Using 1 worker in the main thread" in result.output
