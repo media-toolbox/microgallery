@@ -1,14 +1,15 @@
 # Backlog
 
-## Iteration +2
-- Performance: What about batching all items and processing
-  the batches in parallel? The optimal number of batches can
-  be derived from the number of available processor cores
-  based on how other similar applications are doing it. I am
-  sure there is a sensible default formula to optimize those
-  kinds of workloads.
-
 ## Iteration +3
+
+Make all changes to `gallery-maker` in form of local HTML patches
+that augment the final HTML file using BeatifulSoup4 at the
+end of `build_gallery`, possibly by calling out to
+a dedicated helper function `patch_gallery()` that bundles
+all individual patches. Do not submit PRs to the upstream
+project yet. Please keep patches for individual features
+separate.
+
 - UI navigation: Rather a feature for `gallery-maker`, it would be
   sweet to be able to operate using the keyboard only.
   Let's use all four arrow keys for that purpose:
@@ -22,13 +23,15 @@
   information box fly out on the HTML output index page.
   `gallery-maker` should provide a generic inlet for arbitrary
   HTML content. Display-wise, the top right corner could host
-  an "info" button/element, that would be the hover target for
-  the fly out panel that displays the report content.
-- UI reporting: microgallery would use the last new feature of
-  `gallery-maker` to populate the report HTML with a nicely
-  formatted message generated from statistics report metadata.
+  a hamburger menu button/element. Within that, a dropdown menu
+  item "Info" would open a modal dialog that would
+  display report content, i.e. a nicely formatted message generated
+  from statistics report metadata.
   An ASCII variant of such a summary exists already, emitted
   on `microgallery ingest`, added with GH-19 the other day.
+- UI extras: Another hamburger menu item "About" could
+  inform about the microgallery project and link to its resources
+  on GitHub or Read the Docs.
 
 ## Iteration +4
 - Service: When aiming at Privacy++, make sure nothing gets
@@ -50,6 +53,7 @@
 - Naming things: Daumenkino, Image Vault
 - `microgallery edit` could come after `microgallery ingest`,
   and loop in [35mm.photo] served through [responder].
+- Add documentation using Sphinx/MyST and Read the Docs.
 
 
 [35mm.photo]: https://github.com/theanam/35mm.photo
