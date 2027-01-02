@@ -67,6 +67,10 @@ class ImageConversionError(Exception):
     """Raised when an image cannot be converted to WebP."""
 
 
+class DecoderUnavailableError(RuntimeError):
+    """Raised when an external decoder lacks the required format support."""
+
+
 @dataclass(frozen=True)
 class IngestFailure:
     """A source image that could not be converted."""
@@ -223,7 +227,10 @@ class ImageConverter:
                 try:
                     result = loader(source, workdir)
                 except Exception as exc:
-                    if loader == self._load_external_with_imagemagick:
+                    if (
+                        loader == self._load_external_with_imagemagick
+                        and isinstance(exc, DecoderUnavailableError)
+                    ):
                         self._imagemagick_usable = False
                     errors.append(f"{loader.__name__}: {exc}")
                     continue
@@ -351,25 +358,47 @@ class ImageConverter:
         """Decode a RAW or HEIF file with ImageMagick."""
         executable = shutil.which("magick") or shutil.which("convert")
         if executable is None:
-            raise RuntimeError("ImageMagick is not available")
+            raise DecoderUnavailableError("ImageMagick is not available")
         target = workdir / "imagemagick.png"
         original_size: tuple[int, int] | None = None
         if self.resize is not None:
             try:
                 original_size = self._imagemagick_dimensions(executable, source)
-            except RuntimeError:
+            except DecoderUnavailableError:
+                raise
+            except RuntimeError as exc:
+                if self._is_decoder_unavailable(exc):
+                    raise DecoderUnavailableError(str(exc)) from exc
                 original_size = None
         command = [executable, str(source), "-auto-orient"]
         if self.resize is not None:
             command.extend(["-resize", self.resize.imagemagick_geometry()])
         command.append(str(target))
-        ImageConverter._run_command(command)
+        try:
+            ImageConverter._run_command(command)
+        except RuntimeError as exc:
+            if self._is_decoder_unavailable(exc):
+                raise DecoderUnavailableError(str(exc)) from exc
+            raise
         image = ImageConverter._open_generated_image(target)
         if self.resize is not None:
             if original_size is not None:
                 return image, self.resize.target_size(original_size)
             return image, image.size
         return image, None
+
+    @staticmethod
+    def _is_decoder_unavailable(exc: Exception) -> bool:
+        """Return whether an external decoder error indicates missing support."""
+        detail = str(exc).lower()
+        return any(
+            marker in detail
+            for marker in (
+                "no decode delegate",
+                "unsupported image format",
+                "not authorized",
+            )
+        )
 
     @staticmethod
     def _imagemagick_dimensions(

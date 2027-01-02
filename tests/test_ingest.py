@@ -12,7 +12,7 @@ from click.testing import CliRunner
 from PIL import Image, JpegImagePlugin
 
 from microgallery.cli import cli
-from microgallery.ingest import ImageConverter
+from microgallery.ingest import DecoderUnavailableError, ImageConverter
 
 
 def make_image(image_format: str = "JPEG") -> bytes:
@@ -475,7 +475,7 @@ def test_pixel_limit_loader_caches_imagemagick_failure(
 
     def imagemagick(source: Path, workdir: Path) -> object:
         calls.append("imagemagick")
-        raise RuntimeError("unsupported format")
+        raise DecoderUnavailableError("no decode delegate")
 
     def sips(
         source: Path, workdir: Path
@@ -496,6 +496,51 @@ def test_pixel_limit_loader_caches_imagemagick_failure(
     calls.clear()
     converter._load_external(b"raw", ".cr3")
     assert calls == ["rawpy", "sips"]
+
+
+def test_pixel_limit_loader_does_not_cache_file_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An image-specific ImageMagick failure does not disable its preference."""
+    from microgallery.resize import ResizeSpec
+
+    converter = ImageConverter(resize=ResizeSpec.parse("240x"))
+    calls: list[str] = []
+    state = {"fail": True}
+
+    def rawpy(source: Path, workdir: Path) -> object:
+        calls.append("rawpy")
+        raise RuntimeError("unavailable")
+
+    def imagemagick(
+        source: Path, workdir: Path
+    ) -> tuple[Image.Image, tuple[int, int]]:
+        calls.append("imagemagick")
+        if state["fail"]:
+            raise RuntimeError("corrupt image")
+        return Image.new("RGB", (240, 180)), (240, 180)
+
+    def sips(
+        source: Path, workdir: Path
+    ) -> tuple[Image.Image, tuple[int, int]]:
+        calls.append("sips")
+        return Image.new("RGB", (240, 180)), (240, 180)
+
+    monkeypatch.setattr(converter, "_load_external_with_rawpy", rawpy)
+    monkeypatch.setattr(
+        converter, "_load_external_with_imagemagick", imagemagick
+    )
+    monkeypatch.setattr(converter, "_load_external_with_sips", sips)
+
+    converter._load_external(b"raw", ".cr3")
+    assert calls == ["rawpy", "imagemagick", "sips"]
+    assert converter._imagemagick_usable is None
+
+    calls.clear()
+    state["fail"] = False
+    converter._load_external(b"raw", ".cr3")
+    assert calls == ["rawpy", "imagemagick"]
+    assert converter._imagemagick_usable is True
 
 
 def test_imagemagick_uses_python_resize_target(
