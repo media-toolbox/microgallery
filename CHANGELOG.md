@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Ingest:** Added the `ingest` subcommand for extracting supported image formats from ZIP archives and converting them to WebP.
 - **Ingest:** Prefixed output names with archive stems to avoid cross-archive collisions.
 - **Ingest:** Skipped existing output images by default and added `--overwrite`.
+- **Packaging:** Added automatic versioning via `versioningit` and PyPI trusted publishing.
 
 ### Changed
 

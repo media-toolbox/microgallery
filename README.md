@@ -139,6 +139,15 @@ repositories. The `gallery-maker` dependency is pinned to the
 `media-toolbox/gallery-maker` fork
 until WebP support is available upstream.
 
+## Releasing
+
+Package versions are derived from Git tags with `versioningit` using tags like
+`vX.Y.Z`. Pushing a matching tag triggers the PyPI release workflow, which
+builds and checks the source distribution and wheel, then publishes through
+PyPI trusted publishing using the `pypi` GitHub environment. Configure the
+matching trusted publisher in the PyPI project settings before the first
+release.
+
 ## License
 
 microgallery is licensed under the GNU Affero General Public License v3.0 or
