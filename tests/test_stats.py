@@ -387,6 +387,7 @@ def test_skipped_existing_output_backfills_missing_manifest(
     assert record["backend"] == "unknown"
     assert record["backfilled"] is True
     assert "quality" not in record
+    assert "timestamp" not in record
 
 
 def test_ingest_prints_summary_and_table(tmp_path: Path) -> None:
@@ -431,7 +432,7 @@ def test_ingest_prints_summary_and_table(tmp_path: Path) -> None:
     assert "Processing started at " in result.output
     assert " UTC" in result.output
     assert " and took " in result.output
-    assert " per item" in result.output
+    assert " per processed item" in result.output
     assert "Processing time" in result.output
     assert "Enjoy your gallery." in result.output
 
@@ -453,3 +454,41 @@ def test_index_without_metadata_skips_ingest_summary(tmp_path: Path) -> None:
     assert result.exit_code == 0, result.output
     assert "Created gallery at " in result.output
     assert "Enjoy your gallery." not in result.output
+
+
+def test_summary_timing_excludes_skipped_items(tmp_path: Path) -> None:
+    """Average ingest timing only uses processed items, not skipped ones."""
+    from microgallery.reporting import IngestSummary
+
+    summary = IngestSummary(
+        input_archives=1,
+        input_size_bytes=1000,
+        input_items=10,
+        converted=1,
+        skipped=9,
+        failed=0,
+        output_size_bytes=500,
+        output_items=10,
+        timestamp="2027-01-02T10:00:00+00:00",
+        duration_seconds=10.0,
+    )
+    rendered = summary.render()
+    assert "Processing started at 2027-01-02 10:00:00 UTC" in rendered
+    assert "took 10.0 s (~10.0 s per processed item)." in rendered
+
+    all_skipped = IngestSummary(
+        input_archives=1,
+        input_size_bytes=1000,
+        input_items=10,
+        converted=0,
+        skipped=10,
+        failed=0,
+        output_size_bytes=500,
+        output_items=10,
+        timestamp="2027-01-02T10:00:00+00:00",
+        duration_seconds=10.0,
+    )
+    rendered_skipped = all_skipped.render()
+    assert "Processing started at" not in rendered_skipped
+    assert "Processing time" not in rendered_skipped
+    assert "per processed item" not in rendered_skipped

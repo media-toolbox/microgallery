@@ -118,11 +118,11 @@ class StatsStore:
                 artifact.backend
                 or ("unknown" if artifact.backfilled else "")
             ),
-            "timestamp": stats.timestamp,
         }
         if artifact.backfilled:
             record["backfilled"] = True
         else:
+            record["timestamp"] = stats.timestamp
             record.update(
                 {
                     "quality": stats.quality,

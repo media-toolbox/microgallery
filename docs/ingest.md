@@ -118,15 +118,16 @@ while deterministic per-output-file manifest names keep repeated idempotent
 ingests coherent. Existing skipped images leave existing manifest records untouched. If a
 skipped output image has no manifest (for example after upgrading from an older
 version or losing `.mgingest/`), its source and size metadata is backfilled and
-marked `backfilled = true`; conversion parameters and backend are unknown for
-that record. Overwriting an image atomically replaces its manifest record with
+marked `backfilled = true`; conversion parameters, conversion timestamp, and
+backend are unknown and omitted for that record. Overwriting an image atomically replaces its manifest record with
 the new provenance and parameters. After each non-dry-run ingest, microgallery prints a humanized summary and a
 small input/output detail table using the collected metadata and current output
 files. This includes processed input size and archive count, conversion outcome
 counts, current WebP output size/count, average file size, recorded shrinking
-parameters, processing start time, duration, and average duration per input
-item. The manifest-based design keeps repeated runs coherent without
-double-counting. Operation
+parameters, processing start time, duration, and average duration per
+processed item. Skipped items are excluded from the average timing information
+so no-op reruns do not skew it. The manifest-based design keeps repeated runs
+coherent without double-counting. Operation
 history files are an audit trail and should not be summed for current state.
 
 The hidden metadata directory keeps metadata scoped to the output folder; the

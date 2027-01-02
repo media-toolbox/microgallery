@@ -46,10 +46,10 @@ def format_duration(seconds: float) -> str:
 
 
 def format_average_duration(seconds: float, count: int) -> str:
-    """Format average processing duration per input item."""
+    """Format average processing duration per processed item."""
     if count <= 0:
-        return "~0.0 ms per item"
-    return f"~{format_duration(seconds / count)} per item"
+        return "~0.0 ms per processed item"
+    return f"~{format_duration(seconds / count)} per processed item"
 
 
 def format_timestamp(value: str) -> str:
@@ -190,20 +190,22 @@ class IngestSummary:
             lines.append(
                 f"The shrinking parameters were `{self.parameters}`."
             )
+        processed_items = max(0, self.converted + self.failed)
         timing: list[str] = []
-        if self.timestamp is not None:
-            timing.append(
-                f"Processing started at {format_timestamp(self.timestamp)}"
-            )
-        if self.duration_seconds is not None:
-            duration = format_duration(self.duration_seconds)
-            average = format_average_duration(
-                self.duration_seconds, self.input_items
-            )
-            if timing:
-                timing.append(f"and took {duration} ({average}).")
-            else:
-                timing.append(f"Processing took {duration} ({average}).")
+        if processed_items > 0:
+            if self.timestamp is not None:
+                timing.append(
+                    f"Processing started at {format_timestamp(self.timestamp)}"
+                )
+            if self.duration_seconds is not None:
+                duration = format_duration(self.duration_seconds)
+                average = format_average_duration(
+                    self.duration_seconds, processed_items
+                )
+                if timing:
+                    timing.append(f"and took {duration} ({average}).")
+                else:
+                    timing.append(f"Processing took {duration} ({average}).")
         if timing:
             lines.append(" ".join(timing))
         rows = [
@@ -226,13 +228,13 @@ class IngestSummary:
                 format_average_size(self.output_size_bytes, self.output_items),
             ],
         ]
-        if self.duration_seconds is not None:
+        if self.duration_seconds is not None and processed_items > 0:
             rows.append(
                 [
                     "Processing time",
                     f"{format_duration(self.duration_seconds)} total",
                     format_average_duration(
-                        self.duration_seconds, self.input_items
+                        self.duration_seconds, processed_items
                     ),
                 ]
             )
