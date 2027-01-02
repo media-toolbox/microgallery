@@ -501,7 +501,7 @@ def test_pixel_limit_external_loader_prefers_imagemagick(
     converter._load_external(b"raw", ".cr3")
 
     assert calls == ["rawpy", "imagemagick"]
-    assert converter._imagemagick_usable is True
+    assert converter._imagemagick_capabilities.is_supported(".cr3")
 
 
 def test_pixel_limit_loader_caches_imagemagick_failure(
@@ -535,7 +535,7 @@ def test_pixel_limit_loader_caches_imagemagick_failure(
 
     converter._load_external(b"raw", ".cr3")
     assert calls == ["rawpy", "imagemagick", "sips"]
-    assert converter._imagemagick_usable is False
+    assert not converter._imagemagick_capabilities.is_supported(".cr3")
 
     calls.clear()
     converter._load_external(b"raw", ".cr3")
@@ -578,13 +578,54 @@ def test_pixel_limit_loader_does_not_cache_file_failure(
 
     converter._load_external(b"raw", ".cr3")
     assert calls == ["rawpy", "imagemagick", "sips"]
-    assert converter._imagemagick_usable is None
+    assert converter._imagemagick_capabilities.is_supported(".cr3")
 
     calls.clear()
     state["fail"] = False
     converter._load_external(b"raw", ".cr3")
     assert calls == ["rawpy", "imagemagick"]
-    assert converter._imagemagick_usable is True
+    assert converter._imagemagick_capabilities.is_supported(".cr3")
+
+
+def test_imagemagick_capability_is_per_extension(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A failure for one format does not disable ImageMagick for another."""
+    from microgallery.resize import ResizeSpec
+
+    converter = ImageConverter(resize=ResizeSpec.parse("240x"))
+    calls: list[str] = []
+
+    def rawpy(source: Path, workdir: Path) -> object:
+        calls.append("rawpy")
+        raise RuntimeError("unavailable")
+
+    def imagemagick(
+        source: Path, workdir: Path
+    ) -> tuple[Image.Image, tuple[int, int]]:
+        calls.append(f"imagemagick:{source.suffix}")
+        if source.suffix == ".cr3":
+            raise DecoderUnavailableError("no decode delegate")
+        return Image.new("RGB", (240, 180)), (240, 180)
+
+    def sips(
+        source: Path, workdir: Path
+    ) -> tuple[Image.Image, tuple[int, int]]:
+        calls.append(f"sips:{source.suffix}")
+        return Image.new("RGB", (240, 180)), (240, 180)
+
+    monkeypatch.setattr(converter, "_load_external_with_rawpy", rawpy)
+    monkeypatch.setattr(
+        converter, "_load_external_with_imagemagick", imagemagick
+    )
+    monkeypatch.setattr(converter, "_load_external_with_sips", sips)
+
+    converter._load_external(b"raw", ".cr3")
+    assert calls == ["rawpy", "imagemagick:.cr3", "sips:.cr3"]
+
+    calls.clear()
+    converter._load_external(b"raw", ".heic")
+    assert calls == ["rawpy", "imagemagick:.heic"]
 
 
 def test_imagemagick_uses_python_resize_target(

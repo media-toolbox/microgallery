@@ -71,6 +71,25 @@ class DecoderUnavailableError(RuntimeError):
     """Raised when an external decoder lacks the required format support."""
 
 
+class DecoderCapabilities:
+    """Track per-format support for an external decoder."""
+
+    def __init__(self) -> None:
+        self._unsupported_formats: set[str] = set()
+
+    def is_supported(self, extension: str) -> bool:
+        """Return whether the decoder should be tried for this extension."""
+        return extension.lower() not in self._unsupported_formats
+
+    def record_success(self, extension: str) -> None:
+        """Clear a previous unsupported result for the extension."""
+        self._unsupported_formats.discard(extension.lower())
+
+    def record_unavailable(self, extension: str) -> None:
+        """Mark an extension as unsupported by the decoder."""
+        self._unsupported_formats.add(extension.lower())
+
+
 @dataclass(frozen=True)
 class IngestFailure:
     """A source image that could not be converted."""
@@ -102,7 +121,7 @@ class ImageConverter:
         self.lossless = lossless
         self.compression = compression
         self.resize = resize
-        self._imagemagick_usable: bool | None = None
+        self._imagemagick_capabilities = DecoderCapabilities()
 
     def convert(self, data: bytes, extension: str) -> bytes:
         """Return WebP bytes for an image with the given extension."""
@@ -208,7 +227,7 @@ class ImageConverter:
             prefer_imagemagick = (
                 self.resize is not None
                 and self.resize.percent is None
-                and self._imagemagick_usable is not False
+                and self._imagemagick_capabilities.is_supported(extension)
             )
             if prefer_imagemagick:
                 loaders = (
@@ -231,11 +250,13 @@ class ImageConverter:
                         loader == self._load_external_with_imagemagick
                         and isinstance(exc, DecoderUnavailableError)
                     ):
-                        self._imagemagick_usable = False
+                        self._imagemagick_capabilities.record_unavailable(
+                            extension
+                        )
                     errors.append(f"{loader.__name__}: {exc}")
                     continue
                 if loader == self._load_external_with_imagemagick:
-                    self._imagemagick_usable = True
+                    self._imagemagick_capabilities.record_success(extension)
                 return result
             label = extension.lstrip(".").upper()
             raise ImageConversionError(
