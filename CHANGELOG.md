@@ -12,11 +12,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Ingest:** Added a humanized summary and input/output detail table with processed-item timing statistics to `ingest` output.
 - **Ingest:** Added a pyvips/libvips backend as the preferred resize and WebP conversion path.
 - **Ingest:** Added recursive folder ingestion for images and archives, including folder glob patterns.
+- **Ingest:** Processed image conversions in parallel batches sized from available processor cores, capped at four workers.
 - **Ingest:** Recorded operation history and per-output-file provenance manifests under a hidden `.mgingest/` directory inside the output folder.
 
 ### Changed
 
 - **CLI:** Configured standard logging with timestamps, logger names, and log levels.
+- **Ingest:** Logged the selected worker count and batch size for parallel ingest.
 - **Docs:** Updated the prior-art survey with current tool status, additional applications, and mobile-app coverage.
 - **Ingest:** Included the selected conversion backend in conversion log messages.
 

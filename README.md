@@ -10,6 +10,7 @@ single static `index.html`.
 - Ingest JPG, PNG, TIFF, WebP, RAW, HEIC/HEIF, and PDF files from folders, ZIP, tar, and compressed archives, including nested archives and archives inside folders.
 - Resize proportionally and choose lossy or lossless WebP compression.
 - Use libvips via pyvips as the preferred fast resize and conversion backend, with Pillow/ImageMagick fallbacks.
+- Process image conversions in parallel batches based on available processor cores.
 - Generate a responsive HTML gallery with `gallery-maker`.
 - Runs on Linux, macOS, and Windows.
 
