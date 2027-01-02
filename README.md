@@ -34,3 +34,18 @@ Open `webp/index.html` in a browser.
 
 microgallery is licensed under the GNU Affero General Public License v3.0 or
 later.
+
+## Credits
+
+With thanks to the people and projects that make microgallery possible:
+
+- The [Python](https://www.python.org/) community and contributors.
+- The [Pillow](https://python-pillow.org/) maintainers and contributors.
+- The [WebP](https://developers.google.com/speed/webp) team at Google and the
+  libwebp contributors.
+- [Vedrana Dahl](https://github.com/vedranaa) for
+  [gallery-maker](https://github.com/vedranaa/gallery_maker).
+- The maintainers of [Click](https://click.palletsprojects.com/),
+  [pdf2image](https://github.com/Belval/pdf2image) and Poppler,
+  [rawpy](https://github.com/letmaik/rawpy) and LibRaw,
+  [ImageMagick](https://imagemagick.org/), and [uv](https://docs.astral.sh/uv/).
