@@ -202,7 +202,7 @@ def ingest(
 )
 @click.option(
     "--footer-text",
-    help="Footer text. Defaults to a linked microgallery credit.",
+    help="Footer text. Defaults to a linked gallery-maker and microgallery credit.",
 )
 def index(
     folder: Path,

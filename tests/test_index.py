@@ -138,6 +138,15 @@ def test_index_default_title_uses_image_timestamps(tmp_path: Path) -> None:
     assert f">{expected_title}</span>" in html
 
 
+def test_index_help_describes_default_footer() -> None:
+    """The index help text mentions both credited projects."""
+    result = CliRunner().invoke(cli, ["index", "--help"])
+
+    assert result.exit_code == 0
+    output = " ".join(result.output.split())
+    assert "gallery-maker and microgallery credit" in output
+
+
 def test_index_rejects_empty_folder(tmp_path: Path) -> None:
     """A folder without supported images produces a clear error."""
     result = CliRunner().invoke(cli, ["index", str(tmp_path)])
