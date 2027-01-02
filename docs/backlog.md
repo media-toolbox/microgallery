@@ -9,10 +9,6 @@
   kinds of workloads.
 
 ## Iteration +3
-- Ingest: What about folders? microgallery can already ingest
-  from all sorts of archives, but can it also ingest from
-  folders? Of course, folders can include both images or
-  other archives.
 - UI navigation: Rather a feature for `gallery-maker`, it would be
   sweet to be able to operate using the keyboard only.
   Let's use all four arrow keys for that purpose:

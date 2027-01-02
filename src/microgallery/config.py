@@ -20,7 +20,7 @@ BLUEPRINT = """\
 # microgallery project configuration.
 
 [ingest]
-# Archive files or glob patterns, expanded relative to this file.
+# Archive files, folders, or glob patterns, relative to this file.
 archives = ["*.zip"]
 # Folder where converted WebP images are written.
 output = "webp"

@@ -1,4 +1,4 @@
-# Ingesting camera archives
+# Ingesting camera archives and folders
 
 Run the ingest command[^uv]:
 
@@ -10,17 +10,18 @@ uvx microgallery ingest --output webp/ \
 The same parameters can be stored in an `mgproject.toml` file; see
 [Project configuration](configuration.md).
 
-Quoted wildcard patterns are expanded by the `ingest` command, so they work
-the same way on Linux, macOS, and Windows. A leading `~` also expands to the
-user's home directory, using `HOME` on Unix and `USERPROFILE` on Windows.
+Inputs can be archive files, folders, or quoted wildcard patterns that expand
+to either. Quoted wildcard patterns are expanded by the `ingest` command, so
+they work the same way on Linux, macOS, and Windows. A leading `~` also expands
+to the user's home directory, using `HOME` on Unix and `USERPROFILE` on Windows.
 On POSIX systems, backslash-escaped spaces in patterns are also accepted.
 
 ## Supported formats
 
 The `ingest` command reads common image formats (JPEG, PNG, TIFF, WebP, BMP,
 GIF), PDF files, camera RAW formats (CR2, CR3, NEF, ARW, DNG, RAF, ORF, RW2,
-and others), and HEIC/HEIF images from the archives, converts them to WebP, and
-writes them to the output folder.
+and others), and HEIC/HEIF images from folders and archives, converts them to
+WebP, and writes them to the output folder.
 
 Supported archive formats are ZIP (`.zip`), tar (`.tar`), compressed tar
 (`.tar.gz`, `.tgz`, `.tar.bz2`, `.tbz`, `.tbz2`, `.tar.xz`, `.txz`), and
@@ -31,6 +32,14 @@ adds its stem to the output name; for example, `photo.jpg` inside `inner.tar`
 inside `outer.zip` becomes `outer-inner-photo.webp`. Single-file compression
 wrappers (`.gz`, `.bz2`, `.xz`) do not add a name segment, so `photo.jpg.gz`
 inside `outer.zip` becomes `outer-photo.webp`.
+
+Folders are traversed recursively. They can contain images, archives, and
+nested subfolders in any combination. Each folder counts as one input container
+in progress, archive counts, and statistics, and its name prefixes output files
+like an archive stem. Hidden entries and `__MACOSX` metadata are skipped, and
+an output folder located inside an input folder is excluded from traversal.
+An input folder cannot also be used as the output folder. Archives found in
+folders are extracted recursively with their stems added to the output name.
 
 microgallery installs `pyvips[binary]`, which bundles libvips, and uses
 libvips as its preferred backend for resizing and encoding images to WebP. The
@@ -53,16 +62,19 @@ poppler; their first-page handling follows `gallery-maker`'s `fix_images()`
 implementation in `vedranaa/gallery_maker`. EXIF orientation is applied before
 resizing and conversion.
 
-Output files are named `<archive-stem>-<member-stem>.webp`, for example
-`Beautiful pics-20270101T181829Z-1-001-A02A4044.webp`. If two members within the
-same archive yield the same name, a numeric suffix is added.
+Output files are named `<input-stem>-<member-stem>.webp`, where the input stem
+is an archive stem or folder name, for example
+`Beautiful pics-20270101T181829Z-1-001-A02A4044.webp`. A folder `trip/`
+containing `day1/photo.jpg` yields `trip-photo.webp`, and an archive
+`inner.zip` inside it yields `trip-inner-photo.webp`. If two members yield the
+same name, a numeric suffix is added.
 
 ## Re-running ingest
 
-Existing target images are skipped by default, so additional archives can be
-ingested incrementally into the same output folder. Pass `--overwrite` to
-regenerate existing files, for example after changing `--resize`,
-`--quality`, `--lossless`, or `--compression`:
+Existing target images are skipped by default, so additional folders or
+archives can be ingested incrementally into the same output folder. Pass
+`--overwrite` to regenerate existing files, for example after changing
+`--resize`, `--quality`, `--lossless`, or `--compression`:
 
 ```sh
 uvx microgallery ingest --output webp/ --overwrite \
@@ -71,13 +83,13 @@ uvx microgallery ingest --output webp/ --overwrite \
 
 ## Progress and dry run
 
-Before converting images, `ingest` sweeps all input archives and nested
-archives to count the image items to process. During conversion it displays a
-`tqdm` progress bar on stderr while keeping log messages readable.
+Before converting images, `ingest` sweeps all input folders, archives, and
+nested archives to count the image items to process. During conversion it
+displays a `tqdm` progress bar on stderr while keeping log messages readable.
 
-Use `--dry-run` to run only the sweep and report how many images and archives
-would be processed without creating the output folder, writing files, or
-converting images:
+Use `--dry-run` to run only the sweep and report how many images and input
+containers would be processed without creating the output folder, writing
+files, or converting images:
 
 ```sh
 uvx microgallery ingest --dry-run --output webp/ \
@@ -132,10 +144,11 @@ marked `backfilled = true`; conversion parameters, conversion timestamp, and
 backend are unknown and omitted for that record. Overwriting an image atomically replaces its manifest record with
 the new provenance and parameters. After each non-dry-run ingest, microgallery prints a humanized summary and a
 small input/output detail table using the collected metadata and current output
-files. This includes processed input size and archive count, conversion outcome
-counts, current WebP output size/count, average file size, recorded shrinking
-parameters, processing start time, duration, and average duration per
-processed item. Skipped items are excluded from the average timing information
+files. This includes processed input size and input container count (archives
+and folders), conversion outcome counts, current WebP output size/count,
+average file size, recorded shrinking parameters, processing start time,
+duration, and average duration per processed item. Skipped items are excluded
+from the average timing information
 so no-op reruns do not skew it. The manifest-based design keeps repeated runs
 coherent without double-counting. Operation
 history files are an audit trail and should not be summed for current state.

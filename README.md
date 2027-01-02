@@ -7,7 +7,7 @@ single static `index.html`.
 
 ## Features
 
-- Ingest JPG, PNG, TIFF, WebP, RAW, HEIC/HEIF, and PDF files from ZIP, tar, and compressed archives, including nested archives.
+- Ingest JPG, PNG, TIFF, WebP, RAW, HEIC/HEIF, and PDF files from folders, ZIP, tar, and compressed archives, including nested archives and archives inside folders.
 - Resize proportionally and choose lossy or lossless WebP compression.
 - Use libvips via pyvips as the preferred fast resize and conversion backend, with Pillow/ImageMagick fallbacks.
 - Process image conversions in parallel batches based on available processor cores.
@@ -29,7 +29,7 @@ Open `webp/index.html` in a browser.
 
 - [Project configuration](https://github.com/media-toolbox/microgallery/blob/main/docs/configuration.md) — `mgproject.toml`, `init`, and `process`.
 - [Prior art](https://github.com/media-toolbox/microgallery/blob/main/docs/prior-art.md) — self-hosted libraries, static gallery generators, and positioning.
-- [Ingest camera archives](https://github.com/media-toolbox/microgallery/blob/main/docs/ingest.md) — formats, path handling, naming,
+- [Ingest camera archives and folders](https://github.com/media-toolbox/microgallery/blob/main/docs/ingest.md) — formats, path handling, naming,
   resizing, and WebP compression.
 - [Generate the gallery](https://github.com/media-toolbox/microgallery/blob/main/docs/gallery.md) — titles, timestamps, and gallery
   options.
