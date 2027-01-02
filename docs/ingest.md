@@ -90,11 +90,11 @@ generation is skipped as well.
 
 ## Ingest statistics
 
-Each non-dry-run ingest writes metadata into a hidden sidecar directory next to
-the output folder, for example `webp/` uses `.webp.mgingest/`:
+Each non-dry-run ingest writes metadata into a hidden `.mgingest/` directory
+inside the output folder, for example `webp/.mgingest/`:
 
-- `.webp.mgingest/operations/`: unique operation history files, one per run.
-- `.webp.mgingest/files/<output-name>.toml`: one provenance manifest record per
+- `webp/.mgingest/operations/`: unique operation history files, one per run.
+- `webp/.mgingest/files/<output-name>.toml`: one provenance manifest record per
   converted or overwritten output image.
 
 Separate unique operation files avoid collisions between concurrent instances,
@@ -106,9 +106,10 @@ WebP files and manifest records to compute current output totals and
 deduplicated input statistics without double-counting repeated runs. Operation
 history files are an audit trail and should not be summed for current state.
 
-The sidecar directory keeps the static gallery folder itself clean. If a
-metadata file cannot be written, microgallery logs a warning and skips that
-metadata without failing the ingest.
+The hidden metadata directory keeps metadata scoped to the output folder; the
+static gallery renders the same because image discovery only considers image
+files. If a metadata file cannot be written, microgallery logs a warning and
+skips that metadata without failing the ingest.
 
 Each operation file contains a record like:
 

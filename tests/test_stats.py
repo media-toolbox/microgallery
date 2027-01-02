@@ -39,8 +39,8 @@ def make_archive(path: Path, members: dict[str, bytes]) -> Path:
 
 
 def stats_directory(output: Path) -> Path:
-    """Return the sidecar metadata directory for an output folder."""
-    return output.parent / f".{output.name}.mgingest"
+    """Return the metadata directory inside an output folder."""
+    return output / ".mgingest"
 
 
 def operations_directory(output: Path) -> Path:

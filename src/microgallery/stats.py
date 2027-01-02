@@ -82,9 +82,7 @@ class StatsStore:
     @classmethod
     def for_output(cls, output_dir: Path) -> StatsStore:
         """Return the metadata store next to an output folder."""
-        resolved = output_dir.resolve()
-        directory = resolved.parent / f".{resolved.name}.mgingest"
-        return cls(directory)
+        return cls(output_dir.resolve() / ".mgingest")
 
     def write(self, stats: IngestStats) -> Path:
         """Write a unique operation record atomically and return its path."""
