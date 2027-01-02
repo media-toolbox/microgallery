@@ -1079,7 +1079,7 @@ def test_ingest_rejects_unmatched_archive_pattern(tmp_path: Path) -> None:
     )
 
     assert result.exit_code != 0
-    assert "no archive files match" in result.output
+    assert "no input files or folders match" in result.output
 
 
 def test_ingest_rejects_invalid_archive(tmp_path: Path) -> None:

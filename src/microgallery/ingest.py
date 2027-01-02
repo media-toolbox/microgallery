@@ -1,4 +1,4 @@
-"""Ingest images from archives into a WebP folder."""
+"""Ingest images from folders and archives into a WebP folder."""
 
 from __future__ import annotations
 
@@ -67,7 +67,7 @@ IMAGE_EXTENSIONS = (
 
 
 class IngestError(Exception):
-    """Raised when an input archive cannot be processed."""
+    """Raised when an input archive or folder cannot be processed."""
 
 
 class ImageConversionError(Exception):
@@ -699,7 +699,7 @@ class ImageConverter:
 
 
 class ArchiveEntry:
-    """A regular file found inside an archive with lazily loaded bytes."""
+    """A regular file found inside an archive or folder with lazy bytes."""
 
     def __init__(self, name: str, loader: Callable[[], bytes]) -> None:
         self.name = name
@@ -715,7 +715,7 @@ class ArchiveEntry:
 
 
 class ArchiveReader(ABC):
-    """Read regular files from one archive container."""
+    """Read regular files from one archive or folder container."""
 
     def __init__(self, filename: str, source: Path | bytes) -> None:
         self.filename = filename
@@ -749,6 +749,61 @@ class ArchiveReader(ABC):
         if "__MACOSX" in path.parts or path.name.startswith("."):
             return False
         return accept(name)
+
+
+def iter_folder_files(
+    folder: Path, excluded_dirs: Sequence[Path] = ()
+) -> Iterator[tuple[str, Path]]:
+    """Yield relative POSIX names and paths of files in a folder tree."""
+    excluded = {path.resolve() for path in excluded_dirs}
+    yield from _iter_folder_files(folder, (), excluded)
+
+
+def _iter_folder_files(
+    folder: Path, relative_parts: tuple[str, ...], excluded: set[Path]
+) -> Iterator[tuple[str, Path]]:
+    """Recursively yield files while skipping hidden and excluded folders."""
+    for entry in sorted(folder.iterdir(), key=lambda item: item.name):
+        if entry.name.startswith(".") or entry.name == "__MACOSX":
+            continue
+        if entry.is_dir() and not entry.is_symlink():
+            if entry.resolve() in excluded:
+                continue
+            yield from _iter_folder_files(
+                entry, (*relative_parts, entry.name), excluded
+            )
+        elif entry.is_file():
+            yield "/".join((*relative_parts, entry.name)), entry
+
+
+class FolderReader(ArchiveReader):
+    """Read regular files recursively from a folder tree."""
+
+    def __init__(
+        self, folder: Path, excluded_dirs: Sequence[Path] = ()
+    ) -> None:
+        super().__init__(folder.name, folder)
+        self.folder = folder
+        self.excluded_dirs = excluded_dirs
+
+    @classmethod
+    def matches(cls, filename: str) -> bool:
+        """Return false because folders are selected by path type."""
+        return False
+
+    def iter_files(
+        self, accept: Callable[[str], bool]
+    ) -> Iterator[ArchiveEntry]:
+        """Yield accepted regular files in deterministic relative path order."""
+        for name, path in iter_folder_files(
+            self.folder, self.excluded_dirs
+        ):
+            if not self._should_process(name, accept):
+                continue
+            yield ArchiveEntry(
+                name,
+                lambda selected=path: selected.read_bytes(),
+            )
 
 
 class TarArchiveReader(ArchiveReader):
@@ -924,6 +979,29 @@ def open_archive(
     return None
 
 
+def open_input(
+    path: Path, excluded_dirs: Sequence[Path] = ()
+) -> ArchiveReader | None:
+    """Create a reader for a folder or archive input path."""
+    if path.is_dir():
+        return FolderReader(path, excluded_dirs)
+    return open_archive(path.name, path)
+
+
+def input_size_bytes(
+    path: Path, excluded_dirs: Sequence[Path] = ()
+) -> int:
+    """Return the total byte size of an input file or folder contents."""
+    if path.is_file():
+        return path.stat().st_size
+    if not path.is_dir():
+        return 0
+    return sum(
+        file.stat().st_size
+        for _, file in iter_folder_files(path, excluded_dirs)
+    )
+
+
 def archive_stem(filename: str) -> str:
     """Return the archive basename without compound archive suffixes."""
     name = Path(filename).name
@@ -944,7 +1022,7 @@ def is_image_name(filename: str) -> bool:
 
 @dataclass(frozen=True)
 class IngestPlan:
-    """Input archives and image items discovered by a pre-ingest sweep."""
+    """Input folders, archives, and image items found by a pre-ingest sweep."""
 
     archive_count: int
     item_count: int
@@ -952,10 +1030,15 @@ class IngestPlan:
 
 
 class ArchiveSweeper:
-    """Count archives and image items without converting any images."""
+    """Count input containers and image items without converting images."""
 
-    def __init__(self, archives: Sequence[Path]) -> None:
+    def __init__(
+        self,
+        archives: Sequence[Path],
+        output_dir: Path | None = None,
+    ) -> None:
         self.archives = archives
+        self.output_dir = output_dir
         self.failures: list[IngestFailure] = []
 
     def sweep(self) -> IngestPlan:
@@ -963,8 +1046,9 @@ class ArchiveSweeper:
         self.failures = []
         archive_count = 0
         item_count = 0
+        excluded = (self.output_dir,) if self.output_dir is not None else ()
         for archive in self.archives:
-            reader = open_archive(archive.name, archive)
+            reader = open_input(archive, excluded_dirs=excluded)
             if reader is None:
                 raise IngestError(
                     f"cannot read archive {archive}: unsupported archive format"
@@ -972,8 +1056,9 @@ class ArchiveSweeper:
             try:
                 archives, items = self.scan_reader(str(archive), reader, 0)
             except Exception as exc:
+                kind = "folder" if archive.is_dir() else "archive"
                 raise IngestError(
-                    f"cannot read archive {archive}: {exc}"
+                    f"cannot read {kind} {archive}: {exc}"
                 ) from exc
             archive_count += archives
             item_count += items
@@ -1023,7 +1108,7 @@ class ArchiveSweeper:
 
 
 class ArchiveIngestor:
-    """Extract images from archives and convert them to WebP."""
+    """Extract images from folders and archives and convert them to WebP."""
 
     def __init__(
         self,
@@ -1052,9 +1137,11 @@ class ArchiveIngestor:
         dry_run: bool = False,
         progress: Callable[[int], None] | None = None,
     ) -> IngestReport:
-        """Ingest all images from the given archives recursively."""
+        """Ingest all images from the given folders or archives recursively."""
         if dry_run:
-            plan = ArchiveSweeper(archives).sweep()
+            plan = ArchiveSweeper(
+                archives, output_dir=self.output_dir
+            ).sweep()
             for failure in plan.failures:
                 logger.warning(
                     "Cannot read archive %s: %s",
@@ -1099,15 +1186,23 @@ class ArchiveIngestor:
         used_stems: set[str],
         progress: Callable[[int], None] | None,
     ) -> int:
-        """Ingest all candidate files from one top-level archive."""
-        logger.info("Reading archive %s", archive)
-        reader = open_archive(archive.name, archive)
+        """Ingest all candidate files from one top-level archive or folder."""
+        is_folder = archive.is_dir()
+        logger.info(
+            "Reading %s %s", "folder" if is_folder else "archive", archive
+        )
+        reader = open_input(
+            archive, excluded_dirs=(self.output_dir,)
+        )
         if reader is None:
             raise IngestError(
                 f"cannot read archive {archive}: unsupported archive format"
             )
         prefix: tuple[str, ...] = ()
-        if not isinstance(reader, SingleFileArchiveReader):
+        if isinstance(reader, FolderReader):
+            folder_name = archive.resolve().name
+            prefix = (folder_name,) if folder_name else ()
+        elif not isinstance(reader, SingleFileArchiveReader):
             prefix = (archive_stem(archive.name),)
         try:
             return self._ingest_reader(
@@ -1122,7 +1217,8 @@ class ArchiveIngestor:
         except IngestError:
             raise
         except Exception as exc:
-            raise IngestError(f"cannot read archive {archive}: {exc}") from exc
+            kind = "folder" if is_folder else "archive"
+            raise IngestError(f"cannot read {kind} {archive}: {exc}") from exc
 
     def _ingest_reader(
         self,
@@ -1134,7 +1230,7 @@ class ArchiveIngestor:
         depth: int,
         progress: Callable[[int], None] | None,
     ) -> int:
-        """Process images and nested archives from an open archive reader."""
+        """Process images and nested archives from an open input reader."""
         archive_count = 1
 
         def accept(name: str) -> bool:
@@ -1207,7 +1303,7 @@ class ArchiveIngestor:
         used_stems: set[str],
         progress: Callable[[int], None] | None,
     ) -> None:
-        """Convert one archived image and write it to the output folder."""
+        """Convert one input image and write it to the output folder."""
         if progress is not None:
             progress(1)
         source = f"{display}:{entry.name}"
@@ -1313,7 +1409,7 @@ def ingest_archives(
     dry_run: bool = False,
     progress: Callable[[int], None] | None = None,
 ) -> IngestReport:
-    """Extract images from archives and convert them to WebP."""
+    """Extract images from folders and archives and convert them to WebP."""
     return ArchiveIngestor(
         output_dir,
         quality=quality,

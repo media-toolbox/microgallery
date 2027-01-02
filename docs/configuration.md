@@ -33,9 +33,10 @@ clickable = true
 # footer_text = "Made with gallery-maker and microgallery."
 ```
 
-Paths and archive glob patterns are resolved relative to the configuration
-file. A leading `~` expands to the user's home directory. The options match the
-flags of `microgallery ingest` and `microgallery index`:
+Paths, folders, and glob patterns are resolved relative to the configuration
+file. `[ingest].archives` accepts archive files, folders, or glob patterns
+matching either. A leading `~` expands to the user's home directory. The
+options match the flags of `microgallery ingest` and `microgallery index`:
 
 - `[ingest]`: `archives`, `output`, `quality`, `lossless`, `compression`,
   `resize`, `overwrite`, `dry_run`.

@@ -32,6 +32,7 @@ from .ingest import (
     IngestError,
     IngestPlan,
     IngestReport,
+    input_size_bytes,
 )
 from .reporting import IngestSummary
 from .resize import ResizeError, ResizeSpec
@@ -73,15 +74,15 @@ def configure_logging() -> None:
     )
 
 
-class ArchivePatterns:
-    """Expand archive glob patterns to unique archive files."""
+class InputPatterns:
+    """Expand input glob patterns to unique files and folders."""
 
     def __init__(self, patterns: Sequence[Path]) -> None:
         self.patterns = patterns
 
     def expand(self) -> tuple[Path, ...]:
-        """Expand archive glob patterns and return unique files."""
-        archives: list[Path] = []
+        """Expand input glob patterns and return unique files and folders."""
+        inputs: list[Path] = []
         seen: set[Path] = set()
         for pattern in self.patterns:
             # expanduser() resolves ~ via HOME on POSIX and USERPROFILE on Windows.
@@ -90,26 +91,30 @@ class ArchivePatterns:
             if os.name != "nt" and "\\ " in expanded:
                 # Accept paths copied from POSIX shells with escaped spaces.
                 candidates.append(expanded.replace("\\ ", " "))
-            files: list[Path] = []
+            matches: list[Path] = []
             for candidate in candidates:
-                matches = sorted(
+                found = sorted(
                     Path(match)
                     for match in glob.glob(candidate, recursive=True)
                 )
-                files = [match for match in matches if match.is_file()]
-                if files:
+                matches = [
+                    match
+                    for match in found
+                    if match.is_file() or match.is_dir()
+                ]
+                if matches:
                     break
-            if not files:
+            if not matches:
                 raise click.BadParameter(
-                    f"no archive files match {pattern}",
-                    param_hint="'ARCHIVES...'",
+                    f"no input files or folders match {pattern}",
+                    param_hint="'INPUTS...'",
                 )
-            for path in files:
+            for path in matches:
                 resolved = path.resolve()
                 if resolved not in seen:
                     seen.add(resolved)
-                    archives.append(path)
-        return tuple(archives)
+                    inputs.append(path)
+        return tuple(inputs)
 
 
 class ConfigSource:
@@ -161,11 +166,11 @@ class IngestOperation:
 
     def __init__(self, config: IngestConfig) -> None:
         self.config = config
-        self.expanded_archives: tuple[Path, ...] = ()
+        self.expanded_inputs: tuple[Path, ...] = ()
         self.plan: IngestPlan | None = None
 
     def execute(self) -> IngestReport:
-        """Ingest configured archives, report results, and fail on errors."""
+        """Ingest configured inputs, report results, and fail on errors."""
         started_at = datetime.now(timezone.utc)
         started = time.monotonic()
         report = self.ingest()
@@ -187,12 +192,12 @@ class IngestOperation:
         """Run an ingest operation for a resolved configuration."""
         if not self.config.archives:
             raise click.UsageError(
-                "Missing argument 'ARCHIVES...' and no [ingest].archives "
+                "Missing argument 'INPUTS...' and no [ingest].archives "
                 "configured"
             )
         try:
-            expanded = ArchivePatterns(self.config.archives).expand()
-            self.expanded_archives = expanded
+            expanded = InputPatterns(self.config.archives).expand()
+            self.expanded_inputs = expanded
             store = StatsStore.for_output(self.config.output_dir)
             ingestor = ArchiveIngestor(
                 self.config.output_dir,
@@ -205,7 +210,9 @@ class IngestOperation:
             )
             if self.config.dry_run:
                 return ingestor.ingest(expanded, dry_run=True)
-            plan = ArchiveSweeper(expanded).sweep()
+            plan = ArchiveSweeper(
+                expanded, output_dir=self.config.output_dir
+            ).sweep()
             self.plan = plan
             with tqdm(
                 total=plan.item_count,
@@ -230,9 +237,10 @@ class IngestOperation:
         store = StatsStore.for_output(self.config.output_dir)
         try:
             input_size = sum(
-                path.stat().st_size
-                for path in self.expanded_archives
-                if path.is_file()
+                input_size_bytes(
+                    path, excluded_dirs=(self.config.output_dir,)
+                )
+                for path in self.expanded_inputs
             )
             output_size, output_items = self.output_totals()
             input_items = (
@@ -246,7 +254,7 @@ class IngestOperation:
                 timestamp=started_at.isoformat(timespec="seconds"),
                 duration_seconds=round(duration, 3),
                 input_size_bytes=input_size,
-                input_archives=len(self.expanded_archives),
+                input_archives=len(self.expanded_inputs),
                 processed_archives=report.archive_count,
                 input_items=input_items,
                 converted=len(report.converted),
@@ -358,7 +366,7 @@ def init() -> None:
 
 @cli.command()
 @click.argument(
-    "archives",
+    "inputs",
     nargs=-1,
     required=False,
     type=click.Path(path_type=Path),
@@ -413,7 +421,7 @@ def init() -> None:
     help=f"Project configuration file [default: ./{CONFIG_FILENAME} if present].",
 )
 def ingest(
-    archives: tuple[Path, ...],
+    inputs: tuple[Path, ...],
     output_dir: Path | None,
     quality: int | None,
     lossless: bool | None,
@@ -423,7 +431,7 @@ def ingest(
     dry_run: bool | None,
     config_path: Path | None,
 ) -> None:
-    """Extract images from archives and convert them to WebP."""
+    """Extract images from folders and archives and convert them to WebP."""
     configured = ConfigSource(config_path).ingest()
     defaults = configured if configured is not None else IngestConfig()
     try:
@@ -435,7 +443,7 @@ def ingest(
     except ResizeError as exc:
         raise click.BadParameter(str(exc), param_hint="'--resize'") from exc
     config = IngestConfig(
-        archives=archives or defaults.archives,
+        archives=inputs or defaults.archives,
         output_dir=output_dir if output_dir is not None else defaults.output_dir,
         quality=quality if quality is not None else defaults.quality,
         lossless=lossless if lossless is not None else defaults.lossless,
@@ -536,7 +544,7 @@ def process(config_path: Path | None) -> None:
     project = ConfigSource(config_path).project()
     if not project.ingest.archives:
         raise click.ClickException(
-            "[ingest].archives must configure at least one archive"
+            "[ingest].archives must configure at least one input"
         )
     IngestOperation(project.ingest).execute()
     if project.ingest.dry_run:
