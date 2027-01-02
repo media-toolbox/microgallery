@@ -22,6 +22,9 @@ class GalleryBuildError(Exception):
 class GalleryDefaults:
     """Single source of truth for default gallery presentation."""
 
+    filename = "index.html"
+    columns = 4
+    clickable = True
     footer_text = (
         'Made with <a href="https://github.com/vedranaa/gallery_maker">'
         "gallery-maker</a> and "
@@ -57,9 +60,9 @@ class GalleryDefaults:
 class GallerySettings:
     """Options passed to gallery-maker."""
 
-    filename: str = "index.html"
-    columns: int = 4
-    clickable: bool = True
+    filename: str = GalleryDefaults.filename
+    columns: int = GalleryDefaults.columns
+    clickable: bool = GalleryDefaults.clickable
     window_title: str | None = None
     gallery_title: str | None = None
     footer_text: str | None = None

@@ -12,7 +12,12 @@ from pathlib import Path
 import click
 
 from . import __version__
-from .index import GalleryBuildError, GallerySettings, build_gallery
+from .index import (
+    GalleryBuildError,
+    GalleryDefaults,
+    GallerySettings,
+    build_gallery,
+)
 from .ingest import ArchiveIngestor, IngestError
 from .resize import ResizeError, ResizeSpec
 
@@ -170,20 +175,20 @@ def ingest(
 )
 @click.option(
     "--filename",
-    default="index.html",
+    default=GalleryDefaults.filename,
     show_default=True,
     help="Generated HTML filename inside the photo folder.",
 )
 @click.option(
     "--columns",
     type=click.IntRange(1, 4),
-    default=4,
+    default=GalleryDefaults.columns,
     show_default=True,
     help="Number of columns in the gallery grid.",
 )
 @click.option(
     "--clickable/--no-clickable",
-    default=True,
+    default=GalleryDefaults.clickable,
     show_default=True,
     help="Open a full-size preview when an image is clicked.",
 )

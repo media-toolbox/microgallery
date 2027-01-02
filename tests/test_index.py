@@ -6,11 +6,21 @@ from click.testing import CliRunner
 from PIL import Image
 
 from microgallery.cli import cli
+from microgallery.index import GalleryDefaults, GallerySettings
 
 
 def make_webp(path: Path) -> None:
     """Write a small WebP image."""
     Image.new("RGB", (10, 8), color=(40, 80, 120)).save(path, format="WEBP")
+
+
+def test_gallery_settings_share_defaults() -> None:
+    """GallerySettings uses the central GalleryDefaults values."""
+    settings = GallerySettings()
+
+    assert settings.filename == GalleryDefaults.filename
+    assert settings.columns == GalleryDefaults.columns
+    assert settings.clickable == GalleryDefaults.clickable
 
 
 def test_index_generates_html_for_webp_folder(tmp_path: Path) -> None:
