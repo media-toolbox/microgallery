@@ -9,6 +9,7 @@ from pathlib import Path
 
 import galmak
 
+from .patches import patch_gallery
 from .timestamps import TimestampDetector, TimestampHumanizer
 
 SUPPORTED_EXTENSIONS = frozenset({".gif", ".jpeg", ".jpg", ".png", ".webp"})
@@ -107,7 +108,7 @@ def build_gallery(folder: Path, settings: GallerySettings | None = None) -> Path
     target = photos_folder / options.filename
     if not target.is_file():
         raise GalleryBuildError(f"gallery-maker did not create {target}")
-    return target
+    return patch_gallery(target)
 
 
 def _contains_image(folder: Path) -> bool:

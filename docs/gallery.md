@@ -19,6 +19,11 @@ Use `--filename`, `--columns`, `--no-clickable`, `--window-title`,
 `--gallery-title`, and `--footer-text` to customize the gallery. The default
 footer links to the `gallery-maker` and `microgallery` repositories.
 
+Clickable galleries support keyboard navigation. Arrow Down opens the zoom
+modal with the top-left visible picture, Arrow Up closes the modal, and Arrow
+Left or Arrow Right steps to the previous or next picture while the modal is
+open. The arrow-key script is only added when the gallery is clickable.
+
 The `gallery-maker` dependency is pinned to the `media-toolbox/gallery-maker`
 fork until WebP support is available upstream.
 
