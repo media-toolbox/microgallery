@@ -15,9 +15,8 @@ single static `index.html`.
 ## Quick start
 
 ```sh
-uv sync
-uv run microgallery ingest --output webp/ "Beautiful pics-*-*.zip"
-uv run microgallery index webp/
+uvx microgallery ingest --output webp/ "Beautiful pics-*-*.zip"
+uvx microgallery index webp/
 ```
 
 Open `webp/index.html` in a browser.

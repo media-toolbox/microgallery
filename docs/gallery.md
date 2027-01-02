@@ -3,7 +3,7 @@
 Run `gallery-maker` on the WebP output folder through the `index` subcommand:
 
 ```sh
-uv run microgallery index webp/
+uvx microgallery index webp/
 ```
 
 The `index` command writes `index.html` into the photo folder. By default,

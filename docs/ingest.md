@@ -3,8 +3,7 @@
 Sync the project environment and ingest one or more ZIP archives:
 
 ```sh
-uv sync
-uv run microgallery ingest --output webp/ \
+uvx microgallery ingest --output webp/ \
   "Beautiful pics-20270101T181829Z-1-*.zip"
 ```
 
@@ -38,7 +37,7 @@ regenerate existing files, for example after changing `--resize`,
 `--quality`, `--lossless`, or `--compression`:
 
 ```sh
-uv run microgallery ingest --output webp/ --overwrite \
+uvx microgallery ingest --output webp/ --overwrite \
   "Beautiful pics-20270101T181829Z-1-*.zip"
 ```
 
@@ -56,14 +55,14 @@ Pixel limits never upscale smaller images, and percentages above 100 upscale.
 For example, resize a batch to 25% of its dimensions:
 
 ```sh
-uv run microgallery ingest --output webp/ --resize 25% \
+uvx microgallery ingest --output webp/ --resize 25% \
   "Beautiful pics-20270101T181829Z-1-*.zip"
 ```
 
 Or combine resizing with lossy compression to keep gallery size small:
 
 ```sh
-uv run microgallery ingest --output webp/ --resize 240x \
+uvx microgallery ingest --output webp/ --resize 240x \
   --lossy --quality 60 --compression 6 \
   "Beautiful pics-20270101T181829Z-1-*.zip"
 ```
@@ -82,7 +81,7 @@ but usually produces larger files.
 Balanced lossy output for a general photo gallery:
 
 ```sh
-uv run microgallery ingest --output webp/ --lossy --quality 85 --compression 4 \
+uvx microgallery ingest --output webp/ --lossy --quality 85 --compression 4 \
   "Beautiful pics-20270101T181829Z-1-*.zip"
 ```
 
@@ -91,7 +90,7 @@ and stronger compression effort reduce size, though fine detail is reduced and
 encoding takes slightly longer:
 
 ```sh
-uv run microgallery ingest --output webp/ --lossy --quality 60 --compression 5 \
+uvx microgallery ingest --output webp/ --lossy --quality 60 --compression 5 \
   "Beautiful pics-20270101T181829Z-1-*.zip"
 ```
 
@@ -100,6 +99,6 @@ this mode `--quality` and `--compression` tune compression effort, with
 `--compression 6` spending the most CPU for the smallest lossless files:
 
 ```sh
-uv run microgallery ingest --output webp/ --lossless --quality 90 --compression 6 \
+uvx microgallery ingest --output webp/ --lossless --quality 90 --compression 6 \
   "Beautiful pics-20270101T181829Z-1-*.zip"
 ```
