@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **CLI:** Added `microgallery init` to create a blueprint `mgproject.toml` in the working directory.
 - **CLI:** Added `microgallery process` to run ingest and index from `mgproject.toml`.
 - **Configuration:** Added `mgproject.toml` support for all `ingest` and `index` parameters, with CLI overrides.
+- **Ingest:** Added `--dry-run` to emulate ingest after sweeping input sources.
+- **Ingest:** Added a `tqdm` progress bar to ingest operations with log-compatible output.
 - **Ingest:** Added support for tar, compressed tar, gzip, bzip2, and xz archives, including recursively nested archives.
 
 ## 2027/01/02 v0.0.1
