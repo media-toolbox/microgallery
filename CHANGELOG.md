@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Ingest:** Added an optional pyvips/libvips backend as the preferred resize and WebP conversion path.
+- **Ingest:** Added a pyvips/libvips backend as the preferred resize and WebP conversion path.
 
 ### Changed
 

@@ -32,12 +32,10 @@ inside `outer.zip` becomes `outer-inner-photo.webp`. Single-file compression
 wrappers (`.gz`, `.bz2`, `.xz`) do not add a name segment, so `photo.jpg.gz`
 inside `outer.zip` becomes `outer-photo.webp`.
 
-When `pyvips` and libvips are installed, microgallery uses libvips as its
-preferred backend for resizing and encoding images to WebP. Install the optional
-extra with `pip install "microgallery[pyvips]"`, or make it available to
-`uvx` with `uvx --with "pyvips[binary]" microgallery ingest ...`. The bundled
-libvips binary includes common formats such as JPEG, PNG, WebP, TIFF, and HEIF,
-but may not include RAW or PDF loaders depending on the platform build.
+microgallery installs `pyvips[binary]`, which bundles libvips, and uses
+libvips as its preferred backend for resizing and encoding images to WebP. The
+bundled libvips binary includes common formats such as JPEG, PNG, WebP, TIFF,
+and HEIF, but does not include RAW or PDF loaders.
 
 If pyvips is unavailable or cannot decode an input, standard formats are
 decoded with Pillow. RAW and HEIC/HEIF images use ImageMagick when available to

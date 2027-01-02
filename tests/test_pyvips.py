@@ -171,7 +171,7 @@ def test_pyvips_backend_falls_back_to_pillow(
 
 
 def test_pyvips_real_conversion_when_available() -> None:
-    """Exercise the real pyvips backend when the optional extra is installed."""
+    """Exercise the real pyvips backend."""
     pytest.importorskip("pyvips")
     backend = PyvipsBackend(
         quality=70,
