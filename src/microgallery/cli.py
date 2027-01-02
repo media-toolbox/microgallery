@@ -6,7 +6,9 @@ import glob
 import logging
 import os
 import sys
+import time
 from collections.abc import Callable, Sequence
+from datetime import datetime, timezone
 from dataclasses import replace
 from pathlib import Path
 from typing import TypeVar
@@ -28,14 +30,24 @@ from .ingest import (
     ArchiveIngestor,
     ArchiveSweeper,
     IngestError,
+    IngestPlan,
     IngestReport,
 )
+from .reporting import IngestSummary
 from .resize import ResizeError, ResizeSpec
+from .stats import (
+    IngestStats,
+    StatsError,
+    StatsStore,
+    StatsWriteError,
+)
 
 ConfigT = TypeVar("ConfigT")
 
 
 LOG_FORMAT = "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+
+logger = logging.getLogger(__name__)
 
 
 class ProgressLogHandler(logging.StreamHandler):
@@ -144,17 +156,31 @@ class ConfigSource:
         assert project is not None
         return project
 
-
 class IngestOperation:
     """Run an ingest configuration and report its results."""
 
     def __init__(self, config: IngestConfig) -> None:
         self.config = config
+        self.expanded_archives: tuple[Path, ...] = ()
+        self.plan: IngestPlan | None = None
 
     def execute(self) -> IngestReport:
         """Ingest configured archives, report results, and fail on errors."""
+        started_at = datetime.now(timezone.utc)
+        started = time.monotonic()
         report = self.ingest()
+        duration = time.monotonic() - started
+        if not report.dry_run:
+            self.record_stats(report, started_at, duration)
         self.report(report)
+        if not report.dry_run:
+            try:
+                summary = IngestSummary.from_folder(self.config.output_dir)
+            except StatsError as exc:
+                logger.warning("Cannot read ingest statistics: %s", exc)
+            else:
+                if summary is not None:
+                    click.echo(summary.render())
         return report
 
     def ingest(self) -> IngestReport:
@@ -166,6 +192,8 @@ class IngestOperation:
             )
         try:
             expanded = ArchivePatterns(self.config.archives).expand()
+            self.expanded_archives = expanded
+            store = StatsStore.for_output(self.config.output_dir)
             ingestor = ArchiveIngestor(
                 self.config.output_dir,
                 quality=self.config.quality,
@@ -173,10 +201,12 @@ class IngestOperation:
                 compression=self.config.compression,
                 resize=self.config.resize,
                 overwrite=self.config.overwrite,
+                needs_backfill=store.needs_file_record,
             )
             if self.config.dry_run:
                 return ingestor.ingest(expanded, dry_run=True)
             plan = ArchiveSweeper(expanded).sweep()
+            self.plan = plan
             with tqdm(
                 total=plan.item_count,
                 desc="Ingesting images",
@@ -191,6 +221,74 @@ class IngestOperation:
                 )
         except (IngestError, OSError) as exc:
             raise click.ClickException(str(exc)) from exc
+
+    def record_stats(
+        self,
+        report: IngestReport,
+        started_at: datetime,
+        duration: float,
+    ) -> None:
+        """Store metadata for this ingest operation as a unique sidecar file."""
+        store = StatsStore.for_output(self.config.output_dir)
+        try:
+            input_size = sum(
+                path.stat().st_size
+                for path in self.expanded_archives
+                if path.is_file()
+            )
+            output_size, output_items = self.output_totals()
+            input_items = (
+                self.plan.item_count
+                if self.plan is not None
+                else len(report.converted)
+                + len(report.skipped)
+                + len(report.failures)
+            )
+            stats = IngestStats(
+                timestamp=started_at.isoformat(timespec="seconds"),
+                duration_seconds=round(duration, 3),
+                input_size_bytes=input_size,
+                input_archives=len(self.expanded_archives),
+                processed_archives=report.archive_count,
+                input_items=input_items,
+                converted=len(report.converted),
+                skipped=len(report.skipped),
+                failed=len(report.failures),
+                output_size_bytes=output_size,
+                output_items=output_items,
+                resize=(
+                    self.config.resize.to_expression()
+                    if self.config.resize is not None
+                    else None
+                ),
+                quality=self.config.quality,
+                lossless=self.config.lossless,
+                compression=self.config.compression,
+                overwrite=self.config.overwrite,
+            )
+            store.write(stats)
+            for artifact in report.artifacts:
+                store.write_file_record(artifact, stats)
+        except StatsWriteError as exc:
+            logger.warning(
+                "Cannot write ingest statistics to %s: %s; skipping.",
+                store.directory,
+                exc,
+            )
+        except (OSError, StatsError) as exc:
+            raise click.ClickException(str(exc)) from exc
+
+    def output_totals(self) -> tuple[int, int]:
+        """Return total size and count of WebP files in the output folder."""
+        if not self.config.output_dir.is_dir():
+            return 0, 0
+        size = 0
+        count = 0
+        for path in self.config.output_dir.iterdir():
+            if path.is_file() and path.suffix.lower() == ".webp":
+                size += path.stat().st_size
+                count += 1
+        return size, count
 
     def report(self, report: IngestReport) -> None:
         """Display ingest results and fail when conversions failed."""

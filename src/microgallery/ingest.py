@@ -108,6 +108,18 @@ class IngestFailure:
     reason: str
 
 
+@dataclass(frozen=True)
+class IngestArtifact:
+    """Provenance metadata for one output image."""
+
+    source: str
+    target: Path
+    input_size_bytes: int
+    output_size_bytes: int
+    backend: str | None = None
+    backfilled: bool = False
+
+
 @dataclass
 class IngestReport:
     """Result of an ingest run."""
@@ -115,6 +127,7 @@ class IngestReport:
     converted: list[Path] = field(default_factory=list)
     skipped: list[Path] = field(default_factory=list)
     failures: list[IngestFailure] = field(default_factory=list)
+    artifacts: list[IngestArtifact] = field(default_factory=list)
     archive_count: int = 0
     planned: int = 0
     dry_run: bool = False
@@ -1037,6 +1050,7 @@ class IngestOutcome:
 
     converted: Path | None = None
     failure: IngestFailure | None = None
+    artifact: IngestArtifact | None = None
 
 
 class BatchPlanner:
@@ -1170,7 +1184,18 @@ class BatchProcessor:
                     logger.info("Converting %s", task.source)
                 self.ingestor._write_atomic(task.target, content)
                 logger.info("Wrote %s", task.target)
-                outcomes.append(IngestOutcome(converted=task.target))
+                outcomes.append(
+                    IngestOutcome(
+                        converted=task.target,
+                        artifact=IngestArtifact(
+                            source=task.source,
+                            target=task.target,
+                            input_size_bytes=len(task.data),
+                            output_size_bytes=len(content),
+                            backend=backend,
+                        ),
+                    )
+                )
             except Exception as exc:
                 logger.warning(
                     "Failed to convert %s: %s", task.source, exc
@@ -1196,6 +1221,7 @@ class ArchiveIngestor:
         compression: int = 4,
         resize: ResizeSpec | None = None,
         overwrite: bool = False,
+        needs_backfill: Callable[[Path], bool] | None = None,
     ) -> None:
         self.output_dir = output_dir
         self.overwrite = overwrite
@@ -1203,6 +1229,7 @@ class ArchiveIngestor:
         self.lossless = lossless
         self.compression = compression
         self.resize = resize
+        self.needs_backfill = needs_backfill
         self.converter_local = threading.local()
         self.converter = self.build_converter()
 
@@ -1270,6 +1297,8 @@ class ArchiveIngestor:
                 report.converted.append(outcome.converted)
             if outcome.failure is not None:
                 report.failures.append(outcome.failure)
+            if outcome.artifact is not None:
+                report.artifacts.append(outcome.artifact)
 
         report.archive_count = archive_count
         logger.info(
@@ -1404,6 +1433,26 @@ class ArchiveIngestor:
         if not self.overwrite and target.exists():
             report.skipped.append(target)
             logger.info("Skipping existing %s", target)
+            if self.needs_backfill is not None and self.needs_backfill(
+                target
+            ):
+                try:
+                    input_size = len(entry.data)
+                    output_size = target.stat().st_size
+                except Exception as exc:
+                    logger.warning(
+                        "Cannot backfill provenance for %s: %s", target, exc
+                    )
+                else:
+                    report.artifacts.append(
+                        IngestArtifact(
+                            source=source,
+                            target=target,
+                            input_size_bytes=input_size,
+                            output_size_bytes=output_size,
+                            backfilled=True,
+                        )
+                    )
             processor.advance(1)
             return
         processor.submit(

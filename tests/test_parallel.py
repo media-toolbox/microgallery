@@ -84,7 +84,7 @@ def test_ingest_parallelizes_image_conversions(
 
     assert result.exit_code == 0, result.output
     assert max_active > 1
-    assert len(list(output.iterdir())) == 8
+    assert len([p for p in output.iterdir() if p.name != ".mgingest"]) == 8
     assert "Processed 1 archive(s): 8 converted, 0 skipped, 0 failed." in result.output
     assert "8/8" in result.output
 
@@ -109,4 +109,6 @@ def test_parallel_batches_preserve_failures(
 
     assert result.exit_code != 0
     assert "1 converted, 0 skipped, 1 failed." in result.output
-    assert [path.name for path in output.iterdir()] == ["mixed-good.webp"]
+    assert [p.name for p in output.iterdir() if p.name != ".mgingest"] == [
+        "mixed-good.webp"
+    ]

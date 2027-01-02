@@ -9,12 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Ingest:** Added a humanized summary and input/output detail table with processed-item timing statistics to `ingest` output.
 - **Ingest:** Added a pyvips/libvips backend as the preferred resize and WebP conversion path.
 - **Ingest:** Processed image conversions in parallel batches sized from available processor cores.
+- **Ingest:** Recorded operation history and per-output-file provenance manifests under a hidden `.mgingest/` directory inside the output folder.
 
 ### Changed
 
 - **CLI:** Configured standard logging with timestamps, logger names, and log levels.
+- **Docs:** Updated the prior-art survey with current tool status, additional applications, and mobile-app coverage.
 - **Ingest:** Included the selected conversion backend in conversion log messages.
 
 ## 2027/01/02 v0.1.0

@@ -52,7 +52,10 @@ uvx microgallery process
 
 The command reads `./mgproject.toml` by default; pass `--config PATH` to use a
 different file. When `[index].folder` is omitted, `process` indexes the
-`[ingest].output` folder.
+`[ingest].output` folder. Ingest statistics are written into a hidden
+`.mgingest/` directory inside the output folder: unique operation history files
+plus per-output-file provenance manifests. This avoids concurrent collisions
+and keeps repeated ingests coherent.
 
 `microgallery ingest` and `microgallery index` also read `./mgproject.toml`
 when present, or an explicit `--config PATH` file. Each command validates only
