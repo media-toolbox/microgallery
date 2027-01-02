@@ -23,7 +23,9 @@ class GalleryDefaults:
     """Single source of truth for default gallery presentation."""
 
     footer_text = (
-        f'Made with <a href="{GITHUB_REPOSITORY_URL}">microgallery</a>.'
+        'Made with <a href="https://github.com/vedranaa/gallery_maker">'
+        "gallery-maker</a> and "
+        f'<a href="{GITHUB_REPOSITORY_URL}">microgallery</a>.'
     )
 
     def __init__(

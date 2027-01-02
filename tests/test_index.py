@@ -31,7 +31,9 @@ def test_index_generates_html_for_webp_folder(tmp_path: Path) -> None:
     assert f"<title>{expected_title}</title>" in html
     assert f">{expected_title}</span>" in html
     assert (
-        'Made with <a href="https://github.com/media-toolbox/microgallery">'
+        'Made with '
+        '<a href="https://github.com/vedranaa/gallery_maker">gallery-maker</a>'
+        ' and <a href="https://github.com/media-toolbox/microgallery">'
         "microgallery</a>." in html
     )
 

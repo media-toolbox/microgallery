@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **CLI:** Added the `microgallery` project backbone with a `click` command group and console entrypoint.
 - **Index:** Added the `index` subcommand for generating an `index.html` gallery with `gallery-maker`.
-- **Index:** Linked the default gallery footer to the microgallery repository.
+- **Index:** Linked the default gallery footer to the `gallery-maker` and `microgallery` repositories.
 - **Index:** Derived default gallery titles from the photo folder name.
 - **Index:** Added humanized timestamps to default gallery titles.
 - **Ingest:** Added lossless WebP encoding via `--lossless` and compression tuning via `--compression`.
