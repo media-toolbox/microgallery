@@ -9,6 +9,12 @@ uvx microgallery index webp/
 The options can also be stored in an `mgproject.toml` file; see
 [Project configuration](configuration.md).
 
+When ingest metadata is present in the photo folder's `.mgingest/` directory,
+`index` also prints a humanized ingest summary and a small input/output detail
+table after creating the gallery. This includes processed input size and
+archive count, conversion outcome counts, current WebP output size/count,
+average file size, and the recorded shrinking parameters.
+
 The `index` command writes `index.html` into the photo folder. By default,
 both the HTML title and gallery heading are derived from the photo folder name
 as `Gallery for <dirname>`. If a timestamp is detected in the folder name or

@@ -387,3 +387,63 @@ def test_skipped_existing_output_backfills_missing_manifest(
     assert record["backend"] == "unknown"
     assert record["backfilled"] is True
     assert "quality" not in record
+
+
+def test_index_prints_ingest_summary_and_table(tmp_path: Path) -> None:
+    """index prints a humanized report and tabulated totals from metadata."""
+    archive = make_archive(
+        tmp_path / "pics.zip",
+        {"first.jpg": make_image(), "second.jpg": make_image()},
+    )
+    output = tmp_path / "webp"
+    ingest_result = CliRunner().invoke(
+        cli,
+        [
+            "ingest",
+            "--resize",
+            "50%",
+            "--lossless",
+            "--quality",
+            "70",
+            "--compression",
+            "6",
+            "-o",
+            str(output),
+            str(archive),
+        ],
+    )
+    assert ingest_result.exit_code == 0, ingest_result.output
+
+    result = CliRunner().invoke(cli, ["index", str(output)])
+
+    assert result.exit_code == 0, result.output
+    assert "Processed " in result.output
+    assert "in 1 archive(s): 2 images converted, 0 skipped, 0 failed." in result.output
+    assert "The result is " in result.output
+    assert "in 2 WebP files with an average file size of ~" in result.output
+    assert (
+        "The shrinking parameters were "
+        "`--resize 50% --lossless --quality 70 --compression 6`."
+        in result.output
+    )
+    assert "Metric" in result.output
+    assert "Input" in result.output
+    assert "Output" in result.output
+    assert "Total size" in result.output
+    assert "Average size" in result.output
+    assert "Enjoy your gallery." in result.output
+
+
+def test_index_without_metadata_skips_ingest_summary(tmp_path: Path) -> None:
+    """index keeps working and omits the report when metadata is absent."""
+    output = tmp_path / "webp"
+    output.mkdir()
+    Image.new("RGB", (4, 3), color=(10, 20, 30)).save(
+        output / "photo.webp", format="WEBP"
+    )
+
+    result = CliRunner().invoke(cli, ["index", str(output)])
+
+    assert result.exit_code == 0, result.output
+    assert "Created gallery at " in result.output
+    assert "Enjoy your gallery." not in result.output

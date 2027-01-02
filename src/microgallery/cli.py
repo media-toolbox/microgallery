@@ -33,6 +33,7 @@ from .ingest import (
     IngestPlan,
     IngestReport,
 )
+from .reporting import IngestSummary
 from .resize import ResizeError, ResizeSpec
 from .stats import (
     IngestStats,
@@ -326,6 +327,13 @@ class IndexOperation:
         except (GalleryBuildError, OSError) as exc:
             raise click.ClickException(str(exc)) from exc
         click.echo(f"Created gallery at {target}.")
+        try:
+            summary = IngestSummary.from_folder(self.config.folder)
+        except StatsError as exc:
+            logger.warning("Cannot read ingest statistics: %s", exc)
+        else:
+            if summary is not None:
+                click.echo(summary.render())
         return target
 
 

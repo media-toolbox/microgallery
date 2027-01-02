@@ -120,9 +120,9 @@ skipped output image has no manifest (for example after upgrading from an older
 version or losing `.mgingest/`), its source and size metadata is backfilled and
 marked `backfilled = true`; conversion parameters and backend are unknown for
 that record. Overwriting an image atomically replaces its manifest record with
-the new provenance and parameters. Later reporting can enumerate the existing
-WebP files and manifest records to compute current output totals and
-deduplicated input statistics without double-counting repeated runs. Operation
+the new provenance and parameters. `microgallery index` enumerates the existing WebP files and manifest records to
+print a humanized ingest summary and input/output detail table without
+double-counting repeated runs. Operation
 history files are an audit trail and should not be summed for current state.
 
 The hidden metadata directory keeps metadata scoped to the output folder; the
