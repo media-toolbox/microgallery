@@ -9,7 +9,6 @@ import sys
 from collections.abc import Callable, Sequence
 from dataclasses import replace
 from pathlib import Path
-from types import TracebackType
 from typing import TypeVar
 
 import click
@@ -36,6 +35,9 @@ from .resize import ResizeError, ResizeSpec
 ConfigT = TypeVar("ConfigT")
 
 
+LOG_FORMAT = "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+
+
 class ProgressLogHandler(logging.StreamHandler):
     """Stream log records above an active tqdm progress bar."""
 
@@ -47,29 +49,16 @@ class ProgressLogHandler(logging.StreamHandler):
             self.handleError(record)
 
 
-class ProgressLog:
-    """Context manager emitting microgallery INFO logs to stderr."""
-
-    def __enter__(self) -> ProgressLog:
-        self.logger = logging.getLogger("microgallery")
-        self.handler = ProgressLogHandler()
-        self.handler.setFormatter(logging.Formatter("%(message)s"))
-        self.previous_level = self.logger.level
-        self.previous_propagate = self.logger.propagate
-        self.logger.addHandler(self.handler)
-        self.logger.setLevel(logging.INFO)
-        self.logger.propagate = False
-        return self
-
-    def __exit__(
-        self,
-        exc_type: type[BaseException] | None,
-        exc_value: BaseException | None,
-        traceback: TracebackType | None,
-    ) -> None:
-        self.logger.removeHandler(self.handler)
-        self.logger.setLevel(self.previous_level)
-        self.logger.propagate = self.previous_propagate
+def configure_logging() -> None:
+    """Configure standard logging with timestamps for CLI output."""
+    handler = ProgressLogHandler()
+    handler.setFormatter(logging.Formatter(LOG_FORMAT))
+    logging.basicConfig(
+        level=logging.INFO,
+        format=LOG_FORMAT,
+        handlers=[handler],
+        force=True,
+    )
 
 
 class ArchivePatterns:
@@ -185,20 +174,19 @@ class IngestOperation:
                 resize=self.config.resize,
                 overwrite=self.config.overwrite,
             )
-            with ProgressLog():
-                if self.config.dry_run:
-                    return ingestor.ingest(expanded, dry_run=True)
-                plan = ArchiveSweeper(expanded).sweep()
-                with tqdm(
-                    total=plan.item_count,
-                    desc="Ingesting images",
-                    unit="image",
-                    file=sys.stderr,
-                    disable=plan.item_count == 0,
-                ) as progress:
-                    return ingestor.ingest(
-                        expanded, progress=progress.update
-                    )
+            if self.config.dry_run:
+                return ingestor.ingest(expanded, dry_run=True)
+            plan = ArchiveSweeper(expanded).sweep()
+            with tqdm(
+                total=plan.item_count,
+                desc="Ingesting images",
+                unit="image",
+                file=sys.stderr,
+                disable=plan.item_count == 0,
+            ) as progress:
+                return ingestor.ingest(
+                    expanded, progress=progress.update
+                )
         except (IngestError, OSError) as exc:
             raise click.ClickException(str(exc)) from exc
 
@@ -256,6 +244,7 @@ class IndexOperation:
 @click.version_option(__version__, prog_name="microgallery")
 def cli() -> None:
     """Create a compact WebP photo gallery."""
+    configure_logging()
 
 
 @cli.command()
