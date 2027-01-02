@@ -1,20 +1,5 @@
 # Backlog
 
-## Iteration +1
-- Configuration: All parameters provided to `microgallery ingest`
-  and `microgallery index` should be made available through a
-  `mgproject.toml` file. Please use OO paradigms to make the
-  improvement concise and modular. `microgallery init` can create
-  a blueprint in the working directory if no file exists already.
-  `microgallery process` will bundle both `ingest` and `index`
-  operations into a single one, completely operating on parameters
-  read from the `mgproject.toml` file
-- Not all source archives are Zip archives. Let's make it
-  possible to recursively extract items from more popular archive
-  formats. Let's also consider to make it possible to process
-  them in a nested fashion, so that items within tarballs
-  stored in zip archives or vice versa will not be missed.
-
 ## Iteration +2
 - Progress: Add `tqdm` to display a progress bar on `microgallery ingest`
   operations that does not interfere with its log output.
@@ -32,6 +17,9 @@
   in a single step? If ImageMagick is already capable of doing
   that, why not restructure the code so resize+convert are no
   longer considered separately, but better uniformly.
+- Docs: Let's start a deep research on other tools in
+  `docs/prior-art.md`, considering `photoview/photoview`
+  and a [list of other software].
 
 ## Iteration +3
 - Statistics collection & reporting: When running `microgallery
@@ -59,6 +47,8 @@
   > The result is 33 MiB in 613 WebP files with an average file size of ~55.1 KiB.
   > The shrinking parameters were `--resize 1024x --lossy --quality 70 --compression 6`.
   > Enjoy.
+- `microgallery edit` could come after `microgallery ingest`,
+  and loop in [35mm.photo] served through [responder].
 
 ## Iteration +4
 - Service: When aiming at Privacy++, make sure nothing gets
@@ -70,9 +60,16 @@
 - Enable ingest operations not only from the local filesystem,
   but also from remote ones. Using `fsspec` or a convenience
   wrapper around it is probably the right option.
+- Output targets could also be archive formats, optionally
+  stored on remote filesystems.
 - Other folks might not enjoy WebP, but prefer traditional JPEG
   or other output formats. Let's account for that as well?
 - Service: Ephemeral vs. permanent storage concepts and slots,
   and about how to transition between them.
 - Encryption: What about encryption-at-rest?
 - Naming things: Daumenkino, Image Vault
+
+
+[35mm.photo]: https://github.com/theanam/35mm.photo
+[list of other software]: https://github.com/photoview/photoview#why-yet-another-self-hosted-photo-gallery
+[responder]: https://pypi.org/project/responder/
