@@ -7,9 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Added
+
+- **Ingest:** Added a pyvips/libvips backend as the preferred resize and WebP conversion path.
+
 ### Changed
 
 - **CLI:** Configured standard logging with timestamps, logger names, and log levels.
+- **Ingest:** Included the selected conversion backend in conversion log messages.
 
 ## 2027/01/02 v0.1.0
 

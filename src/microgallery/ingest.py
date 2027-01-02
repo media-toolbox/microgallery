@@ -18,7 +18,7 @@ from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import BinaryIO
+from typing import Any, BinaryIO
 
 from PIL import ExifTags, Image, ImageOps
 
@@ -117,6 +117,74 @@ class IngestReport:
     dry_run: bool = False
 
 
+class PyvipsBackend:
+    """Optional resize and WebP conversion backend using libvips via pyvips."""
+
+    def __init__(
+        self,
+        quality: int = 85,
+        lossless: bool = False,
+        compression: int = 4,
+        resize: ResizeSpec | None = None,
+    ) -> None:
+        self.quality = quality
+        self.lossless = lossless
+        self.compression = compression
+        self.resize = resize
+        self.module: Any | None = None
+        self.module_checked = False
+
+    def import_module(self) -> Any | None:
+        """Import pyvips once when it is installed and usable."""
+        if not self.module_checked:
+            self.module_checked = True
+            try:
+                import pyvips  # type: ignore[import-not-found]
+            except (ImportError, OSError):
+                self.module = None
+            else:
+                self.module = pyvips
+        return self.module
+
+    def convert(self, data: bytes, extension: str) -> bytes | None:
+        """Resize and encode an image with libvips, or return ``None``."""
+        ext = extension.lower()
+        if ext in PDF_EXTENSIONS:
+            return None
+        pyvips = self.import_module()
+        if pyvips is None:
+            return None
+        with tempfile.TemporaryDirectory(prefix="microgallery-") as tmp:
+            source = Path(tmp) / f"source{ext}"
+            source.write_bytes(data)
+            try:
+                image = pyvips.Image.new_from_file(
+                    str(source), access="sequential", autorotate=True
+                )
+                if self.resize is not None:
+                    target = self.resize.target_size(
+                        (image.width, image.height)
+                    )
+                    if target != (image.width, image.height):
+                        image = pyvips.Image.thumbnail(
+                            str(source),
+                            target[0],
+                            height=target[1],
+                            size="force",
+                        )
+                content = image.webpsave_buffer(
+                    Q=self.quality,
+                    lossless=self.lossless,
+                    effort=self.compression,
+                )
+            except Exception as exc:
+                logger.debug(
+                    "pyvips could not convert %s image: %s", ext, exc
+                )
+                return None
+            return bytes(content)
+
+
 class ImageConverter:
     """Convert supported image data to WebP."""
 
@@ -131,22 +199,44 @@ class ImageConverter:
         self.lossless = lossless
         self.compression = compression
         self.resize = resize
+        self.pyvips = PyvipsBackend(
+            quality=quality,
+            lossless=lossless,
+            compression=compression,
+            resize=resize,
+        )
         self._imagemagick_capabilities = DecoderCapabilities()
+        self._last_external_decoder: str | None = None
+        self.last_backend: str | None = None
 
     def convert(self, data: bytes, extension: str) -> bytes:
-        """Return WebP bytes for an image with the given extension."""
+        """Return WebP bytes for an image with the given extension.
+
+        The name of the backend used for the conversion is stored in
+        ``last_backend`` for logging.
+        """
         ext = extension.lower()
-        if ext in EXTERNAL_IMAGE_EXTENSIONS:
-            encoded = self.convert_external_with_imagemagick(data, ext)
-            if encoded is not None:
-                return encoded
+        self.last_backend = None
+        encoded = self.pyvips.convert(data, ext)
+        if encoded is not None:
+            self.last_backend = "pyvips"
+            return encoded
         resized_target: tuple[int, int] | None = None
         if ext in PDF_EXTENSIONS:
             image = self._load_pdf(data)
+            backend = "pdf2image+pillow"
         elif ext in EXTERNAL_IMAGE_EXTENSIONS:
+            encoded = self.convert_external_with_imagemagick(data, ext)
+            if encoded is not None:
+                self.last_backend = "imagemagick"
+                return encoded
+            self._last_external_decoder = None
             image, resized_target = self._load_external(data, ext)
+            decoder = self._last_external_decoder
+            backend = f"{decoder}+pillow" if decoder else "pillow"
         else:
             image, resized_target = self._load_standard(data, ext)
+            backend = "pillow"
         image = self._normalize_orientation(image)
         if self.resize is not None:
             if resized_target is not None:
@@ -156,7 +246,9 @@ class ImageConverter:
                     )
             else:
                 image = self.resize.apply(image)
-        return self._encode_webp(image)
+        content = self._encode_webp(image)
+        self.last_backend = backend
+        return content
 
     def convert_external_with_imagemagick(
         self, data: bytes, extension: str
@@ -320,11 +412,21 @@ class ImageConverter:
                     continue
                 if loader == self._load_external_with_imagemagick:
                     self._imagemagick_capabilities.record_success(extension)
+                self._last_external_decoder = self.external_decoder_name(
+                    loader
+                )
                 return result
             label = extension.lstrip(".").upper()
             raise ImageConversionError(
                 f"cannot decode {label} image ({'; '.join(errors)})"
             )
+
+    @staticmethod
+    def external_decoder_name(loader: object) -> str:
+        """Return a short decoder name for an external loader callable."""
+        name = getattr(loader, "__name__", "external")
+        prefix = "_load_external_with_"
+        return name[len(prefix) :] if name.startswith(prefix) else name
 
     def _load_external_with_rawpy(
         self, source: Path, _workdir: Path
@@ -1102,10 +1204,14 @@ class ArchiveIngestor:
             logger.info("Skipping existing %s", target)
             return
         try:
-            logger.info("Converting %s", source)
             content = self.converter.convert(
                 entry.data, Path(entry.name).suffix.lower()
             )
+            backend = getattr(self.converter, "last_backend", None)
+            if backend:
+                logger.info("Converting %s using %s", source, backend)
+            else:
+                logger.info("Converting %s", source)
             self._write_atomic(target, content)
             report.converted.append(target)
             logger.info("Wrote %s", target)

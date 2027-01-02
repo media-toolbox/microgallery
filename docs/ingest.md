@@ -32,14 +32,26 @@ inside `outer.zip` becomes `outer-inner-photo.webp`. Single-file compression
 wrappers (`.gz`, `.bz2`, `.xz`) do not add a name segment, so `photo.jpg.gz`
 inside `outer.zip` becomes `outer-photo.webp`.
 
-Standard formats are decoded with Pillow. RAW and HEIC/HEIF images use
-ImageMagick when available to apply EXIF orientation, resize, and encode WebP in
-a single operation. If ImageMagick is unavailable or cannot decode the input,
-microgallery falls back to `rawpy` when installed, otherwise macOS `sips` or
-ImageMagick decode followed by Pillow resizing and encoding. PDF files are
-converted with `pdf2image` and poppler; their first-page handling follows
-`gallery-maker`'s `fix_images()` implementation in `vedranaa/gallery_maker`.
-EXIF orientation is applied before resizing and conversion.
+microgallery installs `pyvips[binary]`, which bundles libvips, and uses
+libvips as its preferred backend for resizing and encoding images to WebP. The
+bundled libvips binary includes common formats such as JPEG, PNG, WebP, TIFF,
+HEIF, and GIF, but does not include LibRaw/RAW or PDF loaders. RAW files can use
+libvips only when the loaded libvips build includes LibRaw/`dcrawload`; the
+bundled `pyvips[binary]` wheels do not, so RAW conversion normally falls back to
+the decoders below. PDF files always use `pdf2image` and poppler.
+
+Conversion log messages identify the selected backend, for example
+`Converting ... using pyvips`, `using imagemagick`, or `using sips+pillow`.
+
+If pyvips is unavailable or cannot decode an input, standard formats are
+decoded with Pillow. RAW and HEIC/HEIF images use ImageMagick when available to
+apply EXIF orientation, resize, and encode WebP in a single operation. If
+ImageMagick is unavailable or cannot decode the input, microgallery falls back
+to `rawpy` when installed, otherwise macOS `sips` or ImageMagick decode followed
+by Pillow resizing and encoding. PDF files are converted with `pdf2image` and
+poppler; their first-page handling follows `gallery-maker`'s `fix_images()`
+implementation in `vedranaa/gallery_maker`. EXIF orientation is applied before
+resizing and conversion.
 
 Output files are named `<archive-stem>-<member-stem>.webp`, for example
 `Beautiful pics-20270101T181829Z-1-001-A02A4044.webp`. If two members within the

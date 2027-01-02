@@ -55,6 +55,7 @@ dependencies = [
   "gallery-maker",
   "pdf2image>=1.17",
   "pillow>=11",
+  "pyvips[binary]>=3.2",
   "tomli>=2; python_version < '3.11'",
   "tqdm>=4.66",
 ]
