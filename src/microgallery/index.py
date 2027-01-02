@@ -67,6 +67,7 @@ class GallerySettings:
     window_title: str | None = None
     gallery_title: str | None = None
     footer_text: str | None = None
+    extra_html: str | None = None
 
 
 def build_gallery(folder: Path, settings: GallerySettings | None = None) -> Path:
@@ -108,7 +109,7 @@ def build_gallery(folder: Path, settings: GallerySettings | None = None) -> Path
     target = photos_folder / options.filename
     if not target.is_file():
         raise GalleryBuildError(f"gallery-maker did not create {target}")
-    return patch_gallery(target)
+    return patch_gallery(target, extra_html=options.extra_html)
 
 
 def _contains_image(folder: Path) -> bool:

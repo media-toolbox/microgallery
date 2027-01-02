@@ -338,14 +338,26 @@ class IndexOperation:
             raise click.UsageError(
                 "Missing argument 'FOLDER' and no [index].folder configured"
             )
+        settings = self.config.gallery_settings()
+        if settings.extra_html is None:
+            report_html = self.report_html(self.config.folder)
+            if report_html is not None:
+                settings = replace(settings, extra_html=report_html)
         try:
-            target = build_gallery(
-                self.config.folder, self.config.gallery_settings()
-            )
+            target = build_gallery(self.config.folder, settings)
         except (GalleryBuildError, OSError) as exc:
             raise click.ClickException(str(exc)) from exc
         click.echo(f"Created gallery at {target}.")
         return target
+
+    def report_html(self, folder: Path) -> str | None:
+        """Render an ingest metadata report for the gallery Info dialog."""
+        try:
+            summary = IngestSummary.from_folder(folder)
+        except StatsError as exc:
+            logger.warning("Cannot read ingest statistics: %s", exc)
+            return None
+        return summary.render_html() if summary is not None else None
 
 
 @click.group()
@@ -496,6 +508,11 @@ def ingest(
     help="Footer text. Defaults to a linked gallery-maker and microgallery credit.",
 )
 @click.option(
+    "--extra-html",
+    help="HTML content displayed in the gallery Info dialog. Defaults to an "
+    "ingest statistics report when metadata exists.",
+)
+@click.option(
     "--config",
     "config_path",
     type=click.Path(exists=True, dir_okay=False, path_type=Path),
@@ -509,6 +526,7 @@ def index(
     window_title: str | None,
     gallery_title: str | None,
     footer_text: str | None,
+    extra_html: str | None,
     config_path: Path | None,
 ) -> None:
     """Generate an index.html photo gallery for a folder of images."""
@@ -529,6 +547,9 @@ def index(
         ),
         footer_text=(
             footer_text if footer_text is not None else defaults.footer_text
+        ),
+        extra_html=(
+            extra_html if extra_html is not None else defaults.extra_html
         ),
     )
     IndexOperation(config).execute()

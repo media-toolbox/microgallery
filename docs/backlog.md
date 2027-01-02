@@ -10,17 +10,6 @@ all individual patches. Do not submit PRs to the upstream
 project yet. Please keep patches for individual features
 separate.
 
-- UI reporting: Also a feature for `gallery-maker`, it would be nice
-  to be able to display that collected metadata inside an
-  information box fly out on the HTML output index page.
-  `gallery-maker` should provide a generic inlet for arbitrary
-  HTML content. Display-wise, the top right corner could host
-  a hamburger menu button/element. Within that, a dropdown menu
-  item "Info" would open a modal dialog that would
-  display report content, i.e. a nicely formatted message generated
-  from statistics report metadata.
-  An ASCII variant of such a summary exists already, emitted
-  on `microgallery ingest`, added with GH-19 the other day.
 - UI extras: Another hamburger menu item "About" could
   inform about the microgallery project and link to its resources
   on GitHub or Read the Docs.

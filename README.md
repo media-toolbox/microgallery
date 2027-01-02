@@ -11,7 +11,7 @@ single static `index.html`.
 - Resize proportionally and choose lossy or lossless WebP compression.
 - Use libvips via pyvips as the preferred fast resize and conversion backend, with Pillow/ImageMagick fallbacks.
 - Process image conversions in parallel batches based on available processor cores.
-- Generate a responsive HTML gallery with `gallery-maker`, including keyboard navigation for the zoom view.
+- Generate a responsive HTML gallery with `gallery-maker`, including keyboard navigation for the zoom view and an Info dialog for ingest statistics.
 - Runs on Linux, macOS, and Windows.
 
 ## Quick start

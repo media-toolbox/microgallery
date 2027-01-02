@@ -50,6 +50,8 @@ clickable = true
 # window_title = "Summer"
 # gallery_title = "Holiday photos"
 # footer_text = "Made with gallery-maker and microgallery."
+# Optional HTML content displayed in the Info dialog.
+# extra_html = "<p>Custom gallery information.</p>"
 """
 
 
@@ -238,6 +240,7 @@ class IndexConfig:
     window_title: str | None = None
     gallery_title: str | None = None
     footer_text: str | None = None
+    extra_html: str | None = None
 
     @classmethod
     def from_table(cls, table: ConfigTable) -> IndexConfig:
@@ -251,6 +254,7 @@ class IndexConfig:
                 "window_title",
                 "gallery_title",
                 "footer_text",
+                "extra_html",
             }
         )
         folder = table.optional_string("folder")
@@ -264,6 +268,7 @@ class IndexConfig:
             window_title=table.optional_string("window_title"),
             gallery_title=table.optional_string("gallery_title"),
             footer_text=table.optional_string("footer_text"),
+            extra_html=table.optional_string("extra_html"),
         )
 
     def gallery_settings(self) -> GallerySettings:
@@ -275,6 +280,7 @@ class IndexConfig:
             window_title=self.window_title,
             gallery_title=self.gallery_title,
             footer_text=self.footer_text,
+            extra_html=self.extra_html,
         )
 
 

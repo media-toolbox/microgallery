@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -172,42 +173,50 @@ class IngestSummary:
             duration_seconds=duration_seconds,
         )
 
-    def render(self) -> str:
-        """Render the humanized report and input/output detail table."""
-        lines = [
-            (
-                f"Processed {format_size(self.input_size_bytes)} in "
-                f"{self.input_archives} archive(s): {self.converted} images "
-                f"converted, {self.skipped} skipped, {self.failed} failed."
-            ),
-            (
-                f"The result is {format_size(self.output_size_bytes)} in "
-                f"{self.output_items} WebP files with an average file size of "
-                f"{format_average_size(self.output_size_bytes, self.output_items)}."
-            ),
-        ]
-        if self.parameters is not None:
-            lines.append(
-                f"The shrinking parameters were `{self.parameters}`."
-            )
-        processed_items = max(0, self.converted + self.failed)
+    @property
+    def processed_items(self) -> int:
+        """Return the number of items processed during ingest."""
+        return max(0, self.converted + self.failed)
+
+    def processed_sentence(self) -> str:
+        """Return the leading summary of processed inputs and outcomes."""
+        return (
+            f"Processed {format_size(self.input_size_bytes)} in "
+            f"{self.input_archives} archive(s): {self.converted} images "
+            f"converted, {self.skipped} skipped, {self.failed} failed."
+        )
+
+    def result_sentence(self) -> str:
+        """Return the summary of current gallery output files."""
+        return (
+            f"The result is {format_size(self.output_size_bytes)} in "
+            f"{self.output_items} WebP files with an average file size of "
+            f"{format_average_size(self.output_size_bytes, self.output_items)}."
+        )
+
+    def timing_sentence(self) -> str | None:
+        """Return processing start and duration details when available."""
+        processed_items = self.processed_items
+        if processed_items <= 0:
+            return None
         timing: list[str] = []
-        if processed_items > 0:
-            if self.timestamp is not None:
-                timing.append(
-                    f"Processing started at {format_timestamp(self.timestamp)}"
-                )
-            if self.duration_seconds is not None:
-                duration = format_duration(self.duration_seconds)
-                average = format_average_duration(
-                    self.duration_seconds, processed_items
-                )
-                if timing:
-                    timing.append(f"and took {duration} ({average}).")
-                else:
-                    timing.append(f"Processing took {duration} ({average}).")
-        if timing:
-            lines.append(" ".join(timing))
+        if self.timestamp is not None:
+            timing.append(
+                f"Processing started at {format_timestamp(self.timestamp)}"
+            )
+        if self.duration_seconds is not None:
+            duration = format_duration(self.duration_seconds)
+            average = format_average_duration(
+                self.duration_seconds, processed_items
+            )
+            if timing:
+                timing.append(f"and took {duration} ({average}).")
+            else:
+                timing.append(f"Processing took {duration} ({average}).")
+        return " ".join(timing) if timing else None
+
+    def table_rows(self) -> list[list[str]]:
+        """Return input and output detail rows for the summary table."""
         rows = [
             [
                 "Count",
@@ -228,20 +237,70 @@ class IngestSummary:
                 format_average_size(self.output_size_bytes, self.output_items),
             ],
         ]
-        if self.duration_seconds is not None and processed_items > 0:
+        if self.duration_seconds is not None and self.processed_items > 0:
             rows.append(
                 [
                     "Processing time",
                     f"{format_duration(self.duration_seconds)} total",
                     format_average_duration(
-                        self.duration_seconds, processed_items
+                        self.duration_seconds, self.processed_items
                     ),
                 ]
             )
+        return rows
+
+    def render(self) -> str:
+        """Render the humanized report and input/output detail table."""
+        lines = [self.processed_sentence(), self.result_sentence()]
+        if self.parameters is not None:
+            lines.append(
+                f"The shrinking parameters were `{self.parameters}`."
+            )
+        timing = self.timing_sentence()
+        if timing:
+            lines.append(timing)
         table = tabulate(
-            rows,
+            self.table_rows(),
             headers=("Metric", "Input", "Output"),
             tablefmt="simple",
         )
         lines.extend(["", table, "", "Enjoy your gallery."])
         return "\n".join(lines)
+
+    def render_html(self) -> str:
+        """Render the report as HTML for the gallery information dialog."""
+        parts = [
+            f"<p>{html.escape(self.processed_sentence())}</p>",
+            f"<p>{html.escape(self.result_sentence())}</p>",
+        ]
+        if self.parameters is not None:
+            parameters = html.escape(self.parameters)
+            parts.append(
+                "<p>The shrinking parameters were "
+                f"<code>{parameters}</code>.</p>"
+            )
+        timing = self.timing_sentence()
+        if timing:
+            parts.append(f"<p>{html.escape(timing)}</p>")
+        header_cells = "".join(
+            f"<th>{html.escape(label)}</th>"
+            for label in ("Metric", "Input", "Output")
+        )
+        rows = [
+            (
+                "<tr>"
+                f'<th scope="row">{html.escape(label)}</th>'
+                f"<td>{html.escape(input_value)}</td>"
+                f"<td>{html.escape(output_value)}</td>"
+                "</tr>"
+            )
+            for label, input_value, output_value in self.table_rows()
+        ]
+        parts.append(
+            '<table class="mg-report-table">'
+            f"<thead><tr>{header_cells}</tr></thead>"
+            f"<tbody>{''.join(rows)}</tbody>"
+            "</table>"
+        )
+        parts.append("<p>Enjoy your gallery.</p>")
+        return "\n".join(parts)

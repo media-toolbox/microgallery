@@ -31,6 +31,7 @@ clickable = true
 # window_title = "Summer"
 # gallery_title = "Holiday photos"
 # footer_text = "Made with gallery-maker and microgallery."
+# extra_html = "<p>Custom gallery information.</p>"
 ```
 
 Paths, folders, and glob patterns are resolved relative to the configuration
@@ -41,7 +42,9 @@ options match the flags of `microgallery ingest` and `microgallery index`:
 - `[ingest]`: `archives`, `output`, `quality`, `lossless`, `compression`,
   `resize`, `overwrite`, `dry_run`.
 - `[index]`: `folder`, `filename`, `columns`, `clickable`, `window_title`,
-  `gallery_title`, `footer_text`.
+  `gallery_title`, `footer_text`, `extra_html`. `extra_html` provides arbitrary
+  HTML content for the gallery Info dialog and defaults to an ingest statistics
+  report when metadata exists.
 
 ## Process a project
 
