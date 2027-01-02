@@ -166,10 +166,10 @@ def test_batch_planner_caps_workers_for_high_core_counts(
     assert planner.batch_size == 8
 
 
-def test_ingest_zero_items_does_not_start_workers(
+def test_ingest_zero_items_logs_sequential_mode_without_pool(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Zero-item ingest does not log worker setup or start a pool."""
+    """Zero-item ingest logs sequential mode without spawning workers."""
     archive = make_archive(
         tmp_path / "empty.zip", {"notes.txt": b"not an image"}
     )
@@ -181,5 +181,5 @@ def test_ingest_zero_items_does_not_start_workers(
 
     assert result.exit_code == 0, result.output
     assert "No supported images found." in result.output
+    assert "Using 1 worker in the main thread" in result.output
     assert "worker threads" not in result.output
-    assert "worker in the main thread" not in result.output

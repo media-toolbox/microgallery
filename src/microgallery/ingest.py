@@ -1102,13 +1102,11 @@ class BatchProcessor:
         self.started = False
 
     def __enter__(self) -> BatchProcessor:
+        self.log_workers()
         return self
 
-    def setup_workers(self) -> None:
-        """Start the worker pool and log it before the first batch."""
-        if self.started:
-            return
-        self.started = True
+    def log_workers(self) -> None:
+        """Log the planned worker and batch configuration."""
         if self.planner.worker_count > 1:
             logger.info(
                 "Using %d worker threads for parallel image conversion "
@@ -1116,14 +1114,21 @@ class BatchProcessor:
                 self.planner.worker_count,
                 self.planner.batch_size,
             )
-            self.executor = ThreadPoolExecutor(
-                max_workers=self.planner.worker_count,
-                thread_name_prefix="microgallery",
-            )
         else:
             logger.info(
                 "Using 1 worker in the main thread "
                 "(sequential image conversion)."
+            )
+
+    def setup_workers(self) -> None:
+        """Start the worker pool before the first batch."""
+        if self.started:
+            return
+        self.started = True
+        if self.planner.worker_count > 1:
+            self.executor = ThreadPoolExecutor(
+                max_workers=self.planner.worker_count,
+                thread_name_prefix="microgallery",
             )
 
     def __exit__(
