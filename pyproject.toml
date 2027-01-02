@@ -11,6 +11,10 @@ requires-python = ">=3.9"
 license = { text = "AGPL-3.0-or-later" }
 authors = [{ name = "media-toolbox contributors" }]
 classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "Intended Audience :: End Users/Desktop",
   "Operating System :: MacOS",
   "Operating System :: Microsoft :: Windows",
   "Operating System :: POSIX :: Linux",
@@ -22,6 +26,29 @@ classifiers = [
   "Programming Language :: Python :: 3.13",
   "Programming Language :: Python :: 3.14",
   "Programming Language :: Python :: 3.15",
+  "Topic :: Internet :: WWW/HTTP",
+  "Topic :: Multimedia :: Graphics",
+  "Topic :: Multimedia :: Graphics :: Capture :: Digital Camera",
+  "Topic :: Multimedia :: Graphics :: Graphics Conversion",
+  "Topic :: Multimedia :: Graphics :: Viewers",
+  "Topic :: Utilities",
+]
+keywords = [
+  "camera",
+  "cli",
+  "gallery",
+  "gallery-generator",
+  "image",
+  "image-conversion",
+  "image-gallery",
+  "image-processing",
+  "imaging",
+  "jpeg",
+  "photo",
+  "photo-gallery",
+  "raw",
+  "thumbnail",
+  "webp",
 ]
 dependencies = [
   "click>=8.1",
