@@ -10,7 +10,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **CLI:** Added the `microgallery` project backbone with a `click` command group and console entrypoint.
+- **Ingest:** Added lossless WebP encoding via `--lossless` and compression tuning via `--compression`.
+- **Ingest:** Added proportional image resizing with `--resize`.
+- **Ingest:** Added the `ingest` subcommand for extracting supported image formats from ZIP archives and converting them to WebP.
+- **Ingest:** Prefixed output names with archive stems to avoid cross-archive collisions.
+- **Ingest:** Skipped existing output images by default and added `--overwrite`.
 
 ### Changed
 
 - **License:** Switched the project license from MIT to AGPL-3.0-or-later.
+
+### Fixed
+
+- **Ingest:** Corrected image orientation for EXIF-rotated and externally decoded images.
