@@ -148,3 +148,15 @@ def test_ingest_logs_sequential_worker(
 
     assert result.exit_code == 0, result.output
     assert "Using 1 worker in the main thread" in result.output
+
+
+def test_batch_planner_caps_workers_for_high_core_counts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """High core counts use a conservative worker cap and larger batches."""
+    monkeypatch.setattr("microgallery.ingest.os.cpu_count", lambda: 16)
+
+    planner = BatchPlanner(item_count=100)
+
+    assert planner.worker_count == 4
+    assert planner.batch_size == 8
