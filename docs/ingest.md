@@ -35,7 +35,13 @@ inside `outer.zip` becomes `outer-photo.webp`.
 microgallery installs `pyvips[binary]`, which bundles libvips, and uses
 libvips as its preferred backend for resizing and encoding images to WebP. The
 bundled libvips binary includes common formats such as JPEG, PNG, WebP, TIFF,
-and HEIF, but does not include RAW or PDF loaders.
+HEIF, and GIF, but does not include LibRaw/RAW or PDF loaders. RAW files can use
+libvips only when the loaded libvips build includes LibRaw/`dcrawload`; the
+bundled `pyvips[binary]` wheels do not, so RAW conversion normally falls back to
+the decoders below. PDF files always use `pdf2image` and poppler.
+
+Conversion log messages identify the selected backend, for example
+`Converting ... using pyvips`, `using imagemagick`, or `using sips+pillow`.
 
 If pyvips is unavailable or cannot decode an input, standard formats are
 decoded with Pillow. RAW and HEIC/HEIF images use ImageMagick when available to
