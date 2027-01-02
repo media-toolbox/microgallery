@@ -16,6 +16,8 @@ except ModuleNotFoundError:  # Python < 3.11
 
 import tomli_w
 
+from .ingest import IngestArtifact
+
 class StatsError(Exception):
     """Raised when ingest statistics cannot be read or written."""
 
@@ -70,10 +72,12 @@ class IngestStats:
 
 
 class StatsStore:
-    """Write one unique TOML metadata file per ingest operation."""
+    """Store operation history and per-output-file provenance metadata."""
 
     def __init__(self, directory: Path) -> None:
         self.directory = directory
+        self.operations_directory = directory / "operations"
+        self.files_directory = directory / "files"
 
     @classmethod
     def for_output(cls, output_dir: Path) -> StatsStore:
@@ -83,31 +87,62 @@ class StatsStore:
         return cls(directory)
 
     def write(self, stats: IngestStats) -> Path:
-        """Write a unique statistics file atomically and return its path."""
+        """Write a unique operation record atomically and return its path."""
         stamp = "".join(ch for ch in stats.timestamp if ch.isalnum())
         filename = f"ingest-{stamp}-{uuid.uuid4().hex}.toml"
         document = {
             "version": 1,
             "ingest": [stats.to_dict()],
         }
+        content = self.serialize(document)
+        return self.write_atomic(
+            self.operations_directory / filename, content
+        )
+
+    def write_file_record(
+        self, artifact: IngestArtifact, stats: IngestStats
+    ) -> Path:
+        """Atomically write/replace provenance for one output image."""
+        record: dict[str, Any] = {
+            "name": artifact.target.name,
+            "source": artifact.source,
+            "input_size_bytes": artifact.input_size_bytes,
+            "output_size_bytes": artifact.output_size_bytes,
+            "backend": artifact.backend or "",
+            "timestamp": stats.timestamp,
+            "quality": stats.quality,
+            "lossless": stats.lossless,
+            "compression": stats.compression,
+            "overwrite": stats.overwrite,
+        }
+        if stats.resize is not None:
+            record["resize"] = stats.resize
+        document = {
+            "version": 1,
+            "file": record,
+        }
+        content = self.serialize(document)
+        target = self.files_directory / f"{artifact.target.name}.toml"
+        return self.write_atomic(target, content)
+
+    def serialize(self, document: dict[str, Any]) -> str:
+        """Serialize a metadata document to TOML."""
         try:
-            content = tomli_w.dumps(document)
+            return tomli_w.dumps(document)
         except Exception as exc:
             raise StatsError(
                 f"cannot serialize statistics for {self.directory}: {exc}"
             ) from exc
-        return self.write_atomic(filename, content)
 
-    def write_atomic(self, filename: str, content: str) -> Path:
+    def write_atomic(self, target: Path, content: str) -> Path:
         """Write text through a temporary file and atomically create target."""
         temporary: Path | None = None
-        target = self.directory / filename
         try:
-            self.directory.mkdir(parents=True, exist_ok=True)
+            target.parent.mkdir(parents=True, exist_ok=True)
             fd, name = tempfile.mkstemp(
-                prefix=f".{filename}.",
+                prefix=f".{target.name}.",
                 suffix=".tmp",
-                dir=self.directory,
+                dir=target.parent,
             )
             temporary = Path(name)
             with os.fdopen(fd, "w", encoding="utf-8") as handle:
@@ -122,25 +157,12 @@ class StatsStore:
             ) from exc
 
     def read_records(self) -> list[dict[str, Any]]:
-        """Read all ingest records from the metadata directory."""
-        if not self.directory.is_dir():
+        """Read all operation records from the metadata directory."""
+        if not self.operations_directory.is_dir():
             return []
         records: list[dict[str, Any]] = []
-        for path in sorted(self.directory.glob("*.toml")):
-            try:
-                document = tomllib.loads(path.read_text(encoding="utf-8"))
-            except OSError as exc:
-                raise StatsError(
-                    f"cannot read statistics file {path}: {exc}"
-                ) from exc
-            except tomllib.TOMLDecodeError as exc:
-                raise StatsError(
-                    f"invalid TOML in statistics file {path}: {exc}"
-                ) from exc
-            if not isinstance(document, dict):
-                raise StatsError(
-                    f"statistics file {path} must contain a TOML table"
-                )
+        for path in sorted(self.operations_directory.glob("*.toml")):
+            document = self.read_document(path)
             entries = document.get("ingest", [])
             if not isinstance(entries, list):
                 raise StatsError(
@@ -148,3 +170,42 @@ class StatsStore:
                 )
             records.extend(entries)
         return records
+
+    def read_manifest(
+        self, output_dir: Path | None = None
+    ) -> list[dict[str, Any]]:
+        """Read per-output-file records, optionally filtering existing files."""
+        if not self.files_directory.is_dir():
+            return []
+        records: list[dict[str, Any]] = []
+        for path in sorted(self.files_directory.glob("*.toml")):
+            document = self.read_document(path)
+            record = document.get("file")
+            if not isinstance(record, dict):
+                raise StatsError(f"[file] in {path} must be a TOML table")
+            if output_dir is not None:
+                name = record.get("name")
+                if not isinstance(name, str):
+                    raise StatsError(f"[file].name in {path} must be a string")
+                if not (output_dir / name).is_file():
+                    continue
+            records.append(record)
+        return records
+
+    def read_document(self, path: Path) -> dict[str, Any]:
+        """Read one metadata document."""
+        try:
+            document = tomllib.loads(path.read_text(encoding="utf-8"))
+        except OSError as exc:
+            raise StatsError(
+                f"cannot read statistics file {path}: {exc}"
+            ) from exc
+        except tomllib.TOMLDecodeError as exc:
+            raise StatsError(
+                f"invalid TOML in statistics file {path}: {exc}"
+            ) from exc
+        if not isinstance(document, dict):
+            raise StatsError(
+                f"statistics file {path} must contain a TOML table"
+            )
+        return document

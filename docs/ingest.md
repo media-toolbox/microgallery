@@ -90,16 +90,27 @@ generation is skipped as well.
 
 ## Ingest statistics
 
-Each non-dry-run ingest writes a unique TOML file into a hidden sidecar
-directory next to the output folder, for example `webp/` stores its metadata in
-`.webp.mgingest/`. Separate files per operation avoid read-modify-write races
-when multiple microgallery instances run concurrently or write into the same
-output folder, while keeping the static gallery folder itself clean.
-Generated WebP size and item counts reflect the full output folder after the
-operation. If a metadata file cannot be written, microgallery logs a warning
-and skips statistics without failing the ingest.
+Each non-dry-run ingest writes metadata into a hidden sidecar directory next to
+the output folder, for example `webp/` uses `.webp.mgingest/`:
 
-Each file contains a single record:
+- `.webp.mgingest/operations/`: unique operation history files, one per run.
+- `.webp.mgingest/files/<output-name>.toml`: one provenance manifest record per
+  converted or overwritten output image.
+
+Separate unique operation files avoid collisions between concurrent instances,
+while deterministic per-output-file manifest names keep repeated idempotent
+ingests coherent. Existing skipped images leave their manifest records
+untouched; overwriting an image atomically replaces its manifest record with
+the new provenance and parameters. Later reporting can enumerate the existing
+WebP files and manifest records to compute current output totals and
+deduplicated input statistics without double-counting repeated runs. Operation
+history files are an audit trail and should not be summed for current state.
+
+The sidecar directory keeps the static gallery folder itself clean. If a
+metadata file cannot be written, microgallery logs a warning and skips that
+metadata without failing the ingest.
+
+Each operation file contains a record like:
 
 ```toml
 version = 1
@@ -121,6 +132,26 @@ quality = 70
 lossless = false
 compression = 6
 overwrite = false
+```
+
+Each manifest file records the output file's source, sizes, backend, timestamp,
+and conversion parameters:
+
+```toml
+version = 1
+
+[file]
+name = "pics-photo.webp"
+source = "pics.zip:photo.jpg"
+input_size_bytes = 3024891
+output_size_bytes = 55210
+backend = "pyvips"
+timestamp = "2027-01-02T10:00:00+00:00"
+resize = "1024x"
+quality = 70
+lossless = false
+compression = 6
+overwrite = true
 ```
 
 Dry runs do not create or update metadata files.

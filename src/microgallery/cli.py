@@ -254,6 +254,8 @@ class IngestOperation:
                 overwrite=self.config.overwrite,
             )
             store.write(stats)
+            for artifact in report.artifacts:
+                store.write_file_record(artifact, stats)
         except StatsWriteError as exc:
             logger.warning(
                 "Cannot write ingest statistics to %s: %s; skipping.",

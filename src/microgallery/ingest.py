@@ -105,6 +105,17 @@ class IngestFailure:
     reason: str
 
 
+@dataclass(frozen=True)
+class IngestArtifact:
+    """Provenance metadata for one converted output image."""
+
+    source: str
+    target: Path
+    input_size_bytes: int
+    output_size_bytes: int
+    backend: str | None = None
+
+
 @dataclass
 class IngestReport:
     """Result of an ingest run."""
@@ -112,6 +123,7 @@ class IngestReport:
     converted: list[Path] = field(default_factory=list)
     skipped: list[Path] = field(default_factory=list)
     failures: list[IngestFailure] = field(default_factory=list)
+    artifacts: list[IngestArtifact] = field(default_factory=list)
     archive_count: int = 0
     planned: int = 0
     dry_run: bool = False
@@ -1214,6 +1226,15 @@ class ArchiveIngestor:
                 logger.info("Converting %s", source)
             self._write_atomic(target, content)
             report.converted.append(target)
+            report.artifacts.append(
+                IngestArtifact(
+                    source=source,
+                    target=target,
+                    input_size_bytes=len(entry.data),
+                    output_size_bytes=len(content),
+                    backend=backend,
+                )
+            )
             logger.info("Wrote %s", target)
         except Exception as exc:
             logger.warning("Failed to convert %s: %s", source, exc)

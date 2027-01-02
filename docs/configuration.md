@@ -52,10 +52,11 @@ uvx microgallery process
 
 The command reads `./mgproject.toml` by default; pass `--config PATH` to use a
 different file. When `[index].folder` is omitted, `process` indexes the
-`[ingest].output` folder. Ingest statistics are written as unique files in
-a hidden sidecar directory next to the output folder (for example
-`.webp.mgingest/` for `webp/`) so concurrent runs do not collide and the static
-gallery folder stays clean.
+`[ingest].output` folder. Ingest statistics are written into a hidden sidecar
+directory next to the output folder (for example `.webp.mgingest/` for
+`webp/`): unique operation history files plus per-output-file provenance
+manifests. This avoids concurrent collisions, keeps repeated ingests coherent,
+and leaves the static gallery folder clean.
 
 `microgallery ingest` and `microgallery index` also read `./mgproject.toml`
 when present, or an explicit `--config PATH` file. Each command validates only
