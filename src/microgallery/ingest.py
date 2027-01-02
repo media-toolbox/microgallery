@@ -7,14 +7,17 @@ import gzip
 import io
 import logging
 import lzma
+import math
 import os
 import shutil
 import subprocess
 import tarfile
 import tempfile
+import threading
 import zipfile
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterator, Sequence
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -1009,6 +1012,179 @@ class ArchiveSweeper:
         return archive_count, item_count
 
 
+MAX_BATCH_ITEMS = 4
+MAX_WORKERS = 32
+
+
+def default_worker_count() -> int:
+    """Return a sensible worker count based on available processor cores."""
+    return min(MAX_WORKERS, max(1, os.cpu_count() or 1))
+
+
+@dataclass(frozen=True)
+class IngestTask:
+    """One archived image conversion job."""
+
+    source: str
+    target: Path
+    extension: str
+    data: bytes
+
+
+@dataclass(frozen=True)
+class IngestOutcome:
+    """Result of one archived image conversion job."""
+
+    converted: Path | None = None
+    failure: IngestFailure | None = None
+
+
+class BatchPlanner:
+    """Choose worker and batch sizes derived from available CPU cores."""
+
+    def __init__(
+        self, item_count: int | None = None, worker_count: int | None = None
+    ) -> None:
+        workers = (
+            worker_count
+            if worker_count is not None
+            else default_worker_count()
+        )
+        workers = max(1, workers)
+        if item_count is not None and item_count > 0:
+            workers = min(workers, item_count)
+            desired = math.ceil(item_count / workers)
+            # Cap batch size to keep memory bounded for large image archives.
+            self.batch_size = max(1, min(MAX_BATCH_ITEMS, desired))
+        else:
+            self.batch_size = 1
+        self.worker_count = workers
+
+
+class BatchProcessor:
+    """Submit conversion jobs in parallel batches and collect outcomes."""
+
+    def __init__(
+        self,
+        ingestor: ArchiveIngestor,
+        item_count: int | None,
+        progress: Callable[[int], None] | None,
+        worker_count: int | None = None,
+    ) -> None:
+        self.ingestor = ingestor
+        self.planner = BatchPlanner(item_count, worker_count)
+        self.progress = progress
+        self.progress_lock = threading.Lock()
+        self.executor: ThreadPoolExecutor | None = None
+        self.batch: list[IngestTask] = []
+        self.pending: list[tuple[int, Future[list[IngestOutcome]]]] = []
+        self.results: dict[int, list[IngestOutcome]] = {}
+        self.next_index = 0
+
+    def __enter__(self) -> BatchProcessor:
+        if self.planner.worker_count > 1:
+            self.executor = ThreadPoolExecutor(
+                max_workers=self.planner.worker_count,
+                thread_name_prefix="microgallery",
+            )
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_value: BaseException | None,
+        traceback: object | None,
+    ) -> None:
+        if self.executor is not None:
+            self.executor.shutdown(wait=True)
+
+    def advance(self, count: int = 1) -> None:
+        """Advance the progress callback in a thread-safe way."""
+        if self.progress is None:
+            return
+        with self.progress_lock:
+            self.progress(count)
+
+    def submit(self, task: IngestTask) -> None:
+        """Add a task to the current batch and flush when it is full."""
+        self.batch.append(task)
+        if len(self.batch) >= self.planner.batch_size:
+            self.flush()
+
+    def flush(self) -> None:
+        """Start or run the current batch."""
+        if not self.batch:
+            return
+        batch = self.batch
+        self.batch = []
+        self.next_index += 1
+        index = self.next_index
+        if self.executor is None:
+            self.results[index] = self.process_batch(batch)
+            return
+        future = self.executor.submit(self.process_batch, batch)
+        self.pending.append((index, future))
+        if len(self.pending) >= self.planner.worker_count:
+            self.collect_completed()
+
+    def collect_completed(self) -> None:
+        """Wait for at least one pending batch and store its outcomes."""
+        if not self.pending:
+            return
+        done, _ = wait(
+            [future for _, future in self.pending],
+            return_when=FIRST_COMPLETED,
+        )
+        remaining: list[tuple[int, Future[list[IngestOutcome]]]] = []
+        for index, future in self.pending:
+            if future in done:
+                self.results[index] = future.result()
+            else:
+                remaining.append((index, future))
+        self.pending = remaining
+
+    def finish(self) -> list[IngestOutcome]:
+        """Flush the last batch and return all outcomes in submission order."""
+        self.flush()
+        if self.executor is not None:
+            while self.pending:
+                self.collect_completed()
+        outcomes: list[IngestOutcome] = []
+        for index in sorted(self.results):
+            outcomes.extend(self.results[index])
+        return outcomes
+
+    def process_batch(self, tasks: list[IngestTask]) -> list[IngestOutcome]:
+        """Convert and write one batch of tasks in the current thread."""
+        converter = self.ingestor.converter_for_thread()
+        outcomes: list[IngestOutcome] = []
+        for task in tasks:
+            try:
+                content = converter.convert(task.data, task.extension)
+                backend = getattr(converter, "last_backend", None)
+                if backend:
+                    logger.info(
+                        "Converting %s using %s", task.source, backend
+                    )
+                else:
+                    logger.info("Converting %s", task.source)
+                self.ingestor._write_atomic(task.target, content)
+                logger.info("Wrote %s", task.target)
+                outcomes.append(IngestOutcome(converted=task.target))
+            except Exception as exc:
+                logger.warning(
+                    "Failed to convert %s: %s", task.source, exc
+                )
+                outcomes.append(
+                    IngestOutcome(
+                        failure=IngestFailure(task.source, str(exc))
+                    )
+                )
+            finally:
+                self.advance(1)
+        return outcomes
+
+
 class ArchiveIngestor:
     """Extract images from archives and convert them to WebP."""
 
@@ -1023,12 +1199,31 @@ class ArchiveIngestor:
     ) -> None:
         self.output_dir = output_dir
         self.overwrite = overwrite
-        self.converter = ImageConverter(
-            quality=quality,
-            lossless=lossless,
-            compression=compression,
-            resize=resize,
+        self.quality = quality
+        self.lossless = lossless
+        self.compression = compression
+        self.resize = resize
+        self.converter_local = threading.local()
+        self.converter = self.build_converter()
+
+    def build_converter(self) -> ImageConverter:
+        """Create an image converter configured like this ingestor."""
+        return ImageConverter(
+            quality=self.quality,
+            lossless=self.lossless,
+            compression=self.compression,
+            resize=self.resize,
         )
+
+    def converter_for_thread(self) -> ImageConverter:
+        """Return a thread-local converter to avoid shared mutable state."""
+        if threading.current_thread() is threading.main_thread():
+            return self.converter
+        converter = getattr(self.converter_local, "converter", None)
+        if converter is None:
+            converter = self.build_converter()
+            self.converter_local.converter = converter
+        return converter
 
     def ingest(
         self,
@@ -1036,6 +1231,7 @@ class ArchiveIngestor:
         *,
         dry_run: bool = False,
         progress: Callable[[int], None] | None = None,
+        item_count: int | None = None,
     ) -> IngestReport:
         """Ingest all images from the given archives recursively."""
         if dry_run:
@@ -1062,10 +1258,18 @@ class ArchiveIngestor:
         used_stems: set[str] = set()
         archive_count = 0
 
-        for archive in archives:
-            archive_count += self._ingest_archive(
-                archive, report, used_stems, progress
-            )
+        with BatchProcessor(self, item_count, progress) as processor:
+            for archive in archives:
+                archive_count += self._ingest_archive(
+                    archive, report, used_stems, processor
+                )
+            outcomes = processor.finish()
+
+        for outcome in outcomes:
+            if outcome.converted is not None:
+                report.converted.append(outcome.converted)
+            if outcome.failure is not None:
+                report.failures.append(outcome.failure)
 
         report.archive_count = archive_count
         logger.info(
@@ -1082,7 +1286,7 @@ class ArchiveIngestor:
         archive: Path,
         report: IngestReport,
         used_stems: set[str],
-        progress: Callable[[int], None] | None,
+        processor: BatchProcessor,
     ) -> int:
         """Ingest all candidate files from one top-level archive."""
         logger.info("Reading archive %s", archive)
@@ -1102,7 +1306,7 @@ class ArchiveIngestor:
                 report,
                 used_stems,
                 depth=0,
-                progress=progress,
+                processor=processor,
             )
         except IngestError:
             raise
@@ -1117,7 +1321,7 @@ class ArchiveIngestor:
         report: IngestReport,
         used_stems: set[str],
         depth: int,
-        progress: Callable[[int], None] | None,
+        processor: BatchProcessor,
     ) -> int:
         """Process images and nested archives from an open archive reader."""
         archive_count = 1
@@ -1141,11 +1345,11 @@ class ArchiveIngestor:
                     report,
                     used_stems,
                     depth,
-                    progress,
+                    processor,
                 )
             elif is_image_name(entry.name):
                 self._ingest_image(
-                    display, entry, prefix, report, used_stems, progress
+                    display, entry, prefix, report, used_stems, processor
                 )
         return archive_count
 
@@ -1157,7 +1361,7 @@ class ArchiveIngestor:
         report: IngestReport,
         used_stems: set[str],
         depth: int,
-        progress: Callable[[int], None] | None,
+        processor: BatchProcessor,
     ) -> int:
         """Process a nested archive and return the archive count."""
         nested_display = f"{parent_display}:{entry.name}"
@@ -1176,7 +1380,7 @@ class ArchiveIngestor:
                 report,
                 used_stems,
                 depth=depth + 1,
-                progress=progress,
+                processor=processor,
             )
         except Exception as exc:
             logger.warning("Cannot read archive %s: %s", nested_display, exc)
@@ -1190,11 +1394,9 @@ class ArchiveIngestor:
         prefix: tuple[str, ...],
         report: IngestReport,
         used_stems: set[str],
-        progress: Callable[[int], None] | None,
+        processor: BatchProcessor,
     ) -> None:
-        """Convert one archived image and write it to the output folder."""
-        if progress is not None:
-            progress(1)
+        """Queue or skip one archived image for conversion."""
         source = f"{display}:{entry.name}"
         base_stem = "-".join((*prefix, Path(entry.name).stem))
         stem = self._unique_stem(base_stem, used_stems)
@@ -1202,22 +1404,16 @@ class ArchiveIngestor:
         if not self.overwrite and target.exists():
             report.skipped.append(target)
             logger.info("Skipping existing %s", target)
+            processor.advance(1)
             return
-        try:
-            content = self.converter.convert(
-                entry.data, Path(entry.name).suffix.lower()
+        processor.submit(
+            IngestTask(
+                source=source,
+                target=target,
+                extension=Path(entry.name).suffix.lower(),
+                data=entry.data,
             )
-            backend = getattr(self.converter, "last_backend", None)
-            if backend:
-                logger.info("Converting %s using %s", source, backend)
-            else:
-                logger.info("Converting %s", source)
-            self._write_atomic(target, content)
-            report.converted.append(target)
-            logger.info("Wrote %s", target)
-        except Exception as exc:
-            logger.warning("Failed to convert %s: %s", source, exc)
-            report.failures.append(IngestFailure(source, str(exc)))
+        )
 
     @staticmethod
     def _write_atomic(target: Path, content: bytes) -> None:
@@ -1268,6 +1464,7 @@ def ingest_archives(
     overwrite: bool = False,
     dry_run: bool = False,
     progress: Callable[[int], None] | None = None,
+    item_count: int | None = None,
 ) -> IngestReport:
     """Extract images from archives and convert them to WebP."""
     return ArchiveIngestor(
@@ -1277,4 +1474,9 @@ def ingest_archives(
         compression=compression,
         resize=resize,
         overwrite=overwrite,
-    ).ingest(archives, dry_run=dry_run, progress=progress)
+    ).ingest(
+        archives,
+        dry_run=dry_run,
+        progress=progress,
+        item_count=item_count,
+    )

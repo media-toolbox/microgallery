@@ -185,7 +185,9 @@ class IngestOperation:
                 disable=plan.item_count == 0,
             ) as progress:
                 return ingestor.ingest(
-                    expanded, progress=progress.update
+                    expanded,
+                    progress=progress.update,
+                    item_count=plan.item_count,
                 )
         except (IngestError, OSError) as exc:
             raise click.ClickException(str(exc)) from exc
