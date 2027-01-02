@@ -136,6 +136,10 @@ class ImageConverter:
     def convert(self, data: bytes, extension: str) -> bytes:
         """Return WebP bytes for an image with the given extension."""
         ext = extension.lower()
+        if ext in EXTERNAL_IMAGE_EXTENSIONS:
+            encoded = self.convert_external_with_imagemagick(data, ext)
+            if encoded is not None:
+                return encoded
         resized_target: tuple[int, int] | None = None
         if ext in PDF_EXTENSIONS:
             image = self._load_pdf(data)
@@ -153,6 +157,55 @@ class ImageConverter:
             else:
                 image = self.resize.apply(image)
         return self._encode_webp(image)
+
+    def convert_external_with_imagemagick(
+        self, data: bytes, extension: str
+    ) -> bytes | None:
+        """Resize and encode a RAW or HEIF image in one ImageMagick call.
+
+        Returns WebP bytes, or ``None`` when ImageMagick is unavailable or
+        cannot handle the input so callers can fall back to the older
+        decode-then-encode pipeline.
+        """
+        ext = extension.lower()
+        if not self._imagemagick_capabilities.is_supported(ext):
+            return None
+        executable = shutil.which("magick") or shutil.which("convert")
+        if executable is None:
+            return None
+        with tempfile.TemporaryDirectory(prefix="microgallery-") as tmp:
+            source = Path(tmp) / f"source{ext}"
+            target = Path(tmp) / "output.webp"
+            source.write_bytes(data)
+            command = self.imagemagick_webp_command(
+                executable, source, target
+            )
+            try:
+                self._run_command(command)
+            except RuntimeError as exc:
+                if self._is_decoder_unavailable(exc):
+                    self._imagemagick_capabilities.record_unavailable(ext)
+                return None
+            if not target.is_file():
+                return None
+            content = target.read_bytes()
+            self._imagemagick_capabilities.record_success(ext)
+            return content
+
+    def imagemagick_webp_command(
+        self, executable: str, source: Path, target: Path
+    ) -> list[str]:
+        """Build a single-step resize and WebP conversion command."""
+        command = [executable, str(source), "-auto-orient"]
+        if self.resize is not None:
+            command.extend(["-resize", self.resize.imagemagick_geometry()])
+        command.extend(["-quality", str(self.quality)])
+        if self.lossless:
+            command.extend(["-define", "webp:lossless=true"])
+        command.extend(
+            ["-define", f"webp:method={self.compression}", str(target)]
+        )
+        return command
 
     def _load_standard(
         self, data: bytes, extension: str
