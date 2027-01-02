@@ -9,6 +9,8 @@ from pathlib import Path
 
 import galmak
 
+from .timestamps import TimestampDetector, TimestampHumanizer
+
 SUPPORTED_EXTENSIONS = frozenset({".gif", ".jpeg", ".jpg", ".png", ".webp"})
 GITHUB_REPOSITORY_URL = "https://github.com/media-toolbox/microgallery"
 
@@ -24,11 +26,29 @@ class GalleryDefaults:
         f'Made with <a href="{GITHUB_REPOSITORY_URL}">microgallery</a>.'
     )
 
+    def __init__(
+        self,
+        timestamp_detector: TimestampDetector | None = None,
+        timestamp_humanizer: TimestampHumanizer | None = None,
+    ) -> None:
+        self._timestamp_detector = timestamp_detector or TimestampDetector()
+        self._timestamp_humanizer = timestamp_humanizer or TimestampHumanizer()
+
     def title_for(self, folder: Path) -> str:
         """Return the default gallery title for a photo folder."""
         if not folder.name:
             return "Gallery"
-        return html.escape(f"Gallery for {folder.name}")
+        title = f"Gallery for {folder.name}"
+        texts = [folder.name]
+        texts.extend(
+            entry.name
+            for entry in folder.iterdir()
+            if entry.is_file() and entry.suffix.lower() in SUPPORTED_EXTENSIONS
+        )
+        average = self._timestamp_detector.average(texts)
+        if average is not None:
+            title += f" » {self._timestamp_humanizer.month_year(average)}"
+        return html.escape(title)
 
 
 @dataclass(frozen=True)
@@ -48,6 +68,10 @@ def build_gallery(folder: Path, settings: GallerySettings | None = None) -> Path
     options = settings or GallerySettings()
     defaults = GalleryDefaults()
     photos_folder = folder.resolve()
+    if not photos_folder.is_dir():
+        raise GalleryBuildError(f"photo folder does not exist: {folder}")
+    if not _contains_image(photos_folder):
+        raise GalleryBuildError(f"no supported images found in {folder}")
     default_title = defaults.title_for(photos_folder)
     window_title = (
         options.window_title
@@ -64,10 +88,6 @@ def build_gallery(folder: Path, settings: GallerySettings | None = None) -> Path
         if options.footer_text is not None
         else defaults.footer_text
     )
-    if not photos_folder.is_dir():
-        raise GalleryBuildError(f"photo folder does not exist: {folder}")
-    if not _contains_image(photos_folder):
-        raise GalleryBuildError(f"no supported images found in {folder}")
 
     # A trailing separator makes gallery-maker write the HTML into this folder.
     galmak.make_gallery(
