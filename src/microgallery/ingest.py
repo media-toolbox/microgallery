@@ -1025,12 +1025,12 @@ class ArchiveSweeper:
         return archive_count, item_count
 
 
-MAX_BATCH_ITEMS = 4
-MAX_WORKERS = 32
+MAX_WORKERS = 4
+MAX_IN_FLIGHT_ITEMS = 32
 
 
 def default_worker_count() -> int:
-    """Return a sensible worker count based on available processor cores."""
+    """Return a conservative worker count for CPU/native image backends."""
     return min(MAX_WORKERS, max(1, os.cpu_count() or 1))
 
 
@@ -1072,8 +1072,9 @@ class BatchPlanner:
             else:
                 workers = min(workers, item_count)
                 desired = math.ceil(item_count / workers)
-                # Cap batch size to keep memory bounded for large image archives.
-                self.batch_size = max(1, min(MAX_BATCH_ITEMS, desired))
+                # Keep total in-flight items bounded to limit memory for large images.
+                max_batch = max(1, MAX_IN_FLIGHT_ITEMS // workers)
+                self.batch_size = max(1, min(desired, max_batch))
         else:
             self.batch_size = 1
         self.worker_count = workers
