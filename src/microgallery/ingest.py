@@ -838,7 +838,7 @@ class ArchiveSweeper:
                         nested_display, nested_reader, depth + 1
                     )
                 except Exception as exc:
-                    logger.warning(
+                    logger.debug(
                         "Cannot read archive %s: %s",
                         nested_display,
                         exc,
@@ -885,6 +885,12 @@ class ArchiveIngestor:
         """Ingest all images from the given archives recursively."""
         if dry_run:
             plan = ArchiveSweeper(archives).sweep()
+            for failure in plan.failures:
+                logger.warning(
+                    "Cannot read archive %s: %s",
+                    failure.source,
+                    failure.reason,
+                )
             logger.info(
                 "Swept %d archive(s): %d image(s) to process.",
                 plan.archive_count,

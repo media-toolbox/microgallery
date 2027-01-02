@@ -159,3 +159,21 @@ def test_ingest_dry_run_reports_corrupt_nested_archive(tmp_path: Path) -> None:
     assert "Failed to convert 1 image(s)." in result.output
     assert "No supported images found." not in result.output
     assert not output.exists()
+
+
+def test_ingest_logs_corrupt_nested_archive_once(tmp_path: Path) -> None:
+    """Normal ingest warns once for a corrupt nested archive."""
+    archive = make_archive(
+        tmp_path / "outer.zip",
+        {
+            "inner.tar.gz": b"not a tar archive",
+            "photo.jpg": make_image(),
+        },
+    )
+
+    result = CliRunner().invoke(
+        cli, ["ingest", "-o", str(tmp_path / "webp"), str(archive)]
+    )
+
+    assert result.exit_code != 0
+    assert result.output.count("Cannot read archive") == 1
