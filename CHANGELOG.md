@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Changed
+
+- **CLI:** Configured standard logging with timestamps, logger names, and log levels.
+
 ## 2027/01/02 v0.1.0
 
 ### Added
