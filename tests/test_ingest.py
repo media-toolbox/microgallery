@@ -890,10 +890,9 @@ def test_ingest_logs_timestamps(tmp_path: Path) -> None:
 
     assert result.exit_code == 0
     assert re.search(
-        r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2},\d{3} - "
+        r"(?:^|\r)\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2},\d{3} - "
         r"microgallery\.ingest - INFO - Reading archive ",
         result.output,
-        re.MULTILINE,
     )
 
 

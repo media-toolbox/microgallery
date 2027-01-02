@@ -34,6 +34,8 @@ compression = 4
 # resize = "25%"
 # Overwrite existing output images instead of skipping them.
 overwrite = false
+# Sweep inputs and report what would be processed without converting.
+dry_run = false
 
 [index]
 # Folder containing the WebP images and receiving index.html.
@@ -187,6 +189,7 @@ class IngestConfig:
     compression: int = 4
     resize: ResizeSpec | None = None
     overwrite: bool = False
+    dry_run: bool = False
 
     @classmethod
     def from_table(cls, table: ConfigTable) -> IngestConfig:
@@ -200,6 +203,7 @@ class IngestConfig:
                 "compression",
                 "resize",
                 "overwrite",
+                "dry_run",
             }
         )
         resize_expression = table.optional_string("resize")
@@ -219,6 +223,7 @@ class IngestConfig:
             compression=table.integer("compression", 4, 0, 6),
             resize=resize,
             overwrite=table.boolean("overwrite", False),
+            dry_run=table.boolean("dry_run", False),
         )
 
 
