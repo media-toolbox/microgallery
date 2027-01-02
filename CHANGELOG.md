@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 2027/01/02 v0.0.1
+
 ### Added
 
 - **CLI:** Added the `microgallery` project backbone with a `click` command group and console entrypoint.
