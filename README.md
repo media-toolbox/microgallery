@@ -40,8 +40,8 @@ writes them to the output folder. Output files are named
 `Beautiful pics-20270101T181829Z-1-001-A02A4044.webp`. If two members within the
 same archive yield the same name, a numeric suffix is added. Standard formats
 are decoded with Pillow. RAW and HEIC/HEIF images use `rawpy` when installed,
-otherwise macOS
-`sips` or ImageMagick. PDF files are converted with `pdf2image` and poppler;
+otherwise macOS `sips` or ImageMagick. PDF files are converted with `pdf2image`
+and poppler;
 their first-page handling follows `gallery-maker`'s `fix_images()`
 implementation in `vedranaa/gallery_maker`. EXIF orientation is applied before
 resizing and conversion.

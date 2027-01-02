@@ -12,7 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **CLI:** Added the `microgallery` project backbone with a `click` command group and console entrypoint.
 - **Ingest:** Added lossless WebP encoding via `--lossless` and compression tuning via `--compression`.
 - **Ingest:** Added proportional image resizing with `--resize`.
-- **Ingest:** Added the `ingest` subcommand for converting JPG and CR3 images from ZIP archives to WebP.
+- **Ingest:** Added the `ingest` subcommand for extracting supported image formats from ZIP archives and converting them to WebP.
 - **Ingest:** Prefixed output names with archive stems to avoid cross-archive collisions.
 - **Ingest:** Skipped existing output images by default and added `--overwrite`.
 
