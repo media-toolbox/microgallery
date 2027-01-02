@@ -71,6 +71,16 @@ source = "versioningit"
 [tool.hatch.build.targets.wheel]
 packages = ["src/microgallery"]
 
+[tool.hatch.build.targets.sdist]
+include = [
+  "/LICENSE.txt",
+  "/*.md",
+  "/docs",
+  "/src",
+  "/tests",
+  "/pyproject.toml",
+]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 
