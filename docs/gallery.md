@@ -13,7 +13,8 @@ When ingest metadata is present in the photo folder's `.mgingest/` directory,
 `index` also prints a humanized ingest summary and a small input/output detail
 table after creating the gallery. This includes processed input size and
 archive count, conversion outcome counts, current WebP output size/count,
-average file size, and the recorded shrinking parameters.
+average file size, the recorded shrinking parameters, and processing start
+time/duration with average duration per input item.
 
 The `index` command writes `index.html` into the photo folder. By default,
 both the HTML title and gallery heading are derived from the photo folder name

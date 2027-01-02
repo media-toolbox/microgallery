@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -28,6 +29,39 @@ def format_average_size(size: int, count: int) -> str:
     if count <= 0:
         return "~0 B"
     return f"~{format_size(size / count)}"
+
+
+def format_duration(seconds: float) -> str:
+    """Format a duration in human-readable units."""
+    seconds = max(0.0, float(seconds))
+    if seconds < 1:
+        return f"{seconds * 1000:.1f} ms"
+    if seconds < 60:
+        return f"{seconds:.1f} s"
+    minutes, remainder = divmod(seconds, 60)
+    if minutes < 60:
+        return f"{int(minutes)}m {remainder:.1f}s"
+    hours, minutes = divmod(minutes, 60)
+    return f"{int(hours)}h {int(minutes)}m"
+
+
+def format_average_duration(seconds: float, count: int) -> str:
+    """Format average processing duration per input item."""
+    if count <= 0:
+        return "~0.0 ms per item"
+    return f"~{format_duration(seconds / count)} per item"
+
+
+def format_timestamp(value: str) -> str:
+    """Format an ISO timestamp in human-readable UTC form."""
+    text = value.strip()
+    try:
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return text
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
 
 
 def format_parameters(record: dict[str, Any]) -> str | None:
@@ -66,6 +100,8 @@ class IngestSummary:
     output_size_bytes: int
     output_items: int
     parameters: str | None = None
+    timestamp: str | None = None
+    duration_seconds: float | None = None
 
     @classmethod
     def from_folder(cls, folder: Path) -> IngestSummary | None:
@@ -93,6 +129,8 @@ class IngestSummary:
                 parameters = format_parameters(manifest)
                 if parameters is not None:
                     break
+        timestamp: str | None = None
+        duration_seconds: float | None = None
         if operation:
             input_size = int(operation.get("input_size_bytes", 0))
             input_archives = int(operation.get("input_archives", 0))
@@ -100,6 +138,12 @@ class IngestSummary:
             converted = int(operation.get("converted", 0))
             skipped = int(operation.get("skipped", 0))
             failed = int(operation.get("failed", 0))
+            raw_timestamp = operation.get("timestamp")
+            if isinstance(raw_timestamp, str):
+                timestamp = raw_timestamp
+            raw_duration = operation.get("duration_seconds")
+            if isinstance(raw_duration, (int, float)):
+                duration_seconds = float(raw_duration)
         else:
             input_size = sum(
                 int(item.get("input_size_bytes", 0)) for item in manifests
@@ -124,6 +168,8 @@ class IngestSummary:
             output_size_bytes=output_size,
             output_items=output_items,
             parameters=parameters,
+            timestamp=timestamp,
+            duration_seconds=duration_seconds,
         )
 
     def render(self) -> str:
@@ -144,31 +190,54 @@ class IngestSummary:
             lines.append(
                 f"The shrinking parameters were `{self.parameters}`."
             )
-        table = tabulate(
+        timing: list[str] = []
+        if self.timestamp is not None:
+            timing.append(
+                f"Processing started at {format_timestamp(self.timestamp)}"
+            )
+        if self.duration_seconds is not None:
+            duration = format_duration(self.duration_seconds)
+            average = format_average_duration(
+                self.duration_seconds, self.input_items
+            )
+            if timing:
+                timing.append(f"and took {duration} ({average}).")
+            else:
+                timing.append(f"Processing took {duration} ({average}).")
+        if timing:
+            lines.append(" ".join(timing))
+        rows = [
             [
-                [
-                    "Count",
-                    (
-                        f"{self.input_archives} archive(s), "
-                        f"{self.input_items} image(s)"
-                    ),
-                    f"{self.output_items} WebP file(s)",
-                ],
-                [
-                    "Total size",
-                    format_size(self.input_size_bytes),
-                    format_size(self.output_size_bytes),
-                ],
-                [
-                    "Average size",
-                    format_average_size(
-                        self.input_size_bytes, self.input_items
-                    ),
-                    format_average_size(
-                        self.output_size_bytes, self.output_items
-                    ),
-                ],
+                "Count",
+                (
+                    f"{self.input_archives} archive(s), "
+                    f"{self.input_items} image(s)"
+                ),
+                f"{self.output_items} WebP file(s)",
             ],
+            [
+                "Total size",
+                format_size(self.input_size_bytes),
+                format_size(self.output_size_bytes),
+            ],
+            [
+                "Average size",
+                format_average_size(self.input_size_bytes, self.input_items),
+                format_average_size(self.output_size_bytes, self.output_items),
+            ],
+        ]
+        if self.duration_seconds is not None:
+            rows.append(
+                [
+                    "Processing time",
+                    f"{format_duration(self.duration_seconds)} total",
+                    format_average_duration(
+                        self.duration_seconds, self.input_items
+                    ),
+                ]
+            )
+        table = tabulate(
+            rows,
             headers=("Metric", "Input", "Output"),
             tablefmt="simple",
         )

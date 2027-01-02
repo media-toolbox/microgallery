@@ -431,6 +431,11 @@ def test_index_prints_ingest_summary_and_table(tmp_path: Path) -> None:
     assert "Output" in result.output
     assert "Total size" in result.output
     assert "Average size" in result.output
+    assert "Processing started at " in result.output
+    assert " UTC" in result.output
+    assert " and took " in result.output
+    assert " per item" in result.output
+    assert "Processing time" in result.output
     assert "Enjoy your gallery." in result.output
 
 
