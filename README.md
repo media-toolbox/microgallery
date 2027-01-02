@@ -14,6 +14,8 @@ single static `index.html`.
 
 ## Quick start
 
+Run the following commands[^uv]:
+
 ```sh
 uvx microgallery ingest --output webp/ "Beautiful pics-*-*.zip"
 uvx microgallery index webp/
@@ -48,3 +50,8 @@ With thanks to the people and projects that make microgallery possible:
   [pdf2image](https://github.com/Belval/pdf2image) and Poppler,
   [rawpy](https://github.com/letmaik/rawpy) and LibRaw,
   [ImageMagick](https://imagemagick.org/), and [uv](https://docs.astral.sh/uv/).
+
+[^uv]: Install the [uv](https://docs.astral.sh/uv/) package manager first, for
+    example with `brew install uv` or `pip install uv`, or see the
+    [installation guide](https://docs.astral.sh/uv/getting-started/installation/)
+    for more options.

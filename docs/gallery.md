@@ -1,6 +1,6 @@
 # Generate the gallery
 
-Run `gallery-maker` on the WebP output folder through the `index` subcommand:
+Run `gallery-maker` on the WebP output folder through the `index` subcommand[^uv]:
 
 ```sh
 uvx microgallery index webp/
@@ -18,3 +18,8 @@ footer links to the `gallery-maker` and `microgallery` repositories.
 
 The `gallery-maker` dependency is pinned to the `media-toolbox/gallery-maker`
 fork until WebP support is available upstream.
+
+[^uv]: Install the [uv](https://docs.astral.sh/uv/) package manager first, for
+    example with `brew install uv` or `pip install uv`, or see the
+    [installation guide](https://docs.astral.sh/uv/getting-started/installation/)
+    for more options.

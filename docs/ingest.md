@@ -1,6 +1,6 @@
 # Ingesting camera archives
 
-Sync the project environment and ingest one or more ZIP archives:
+Run the ingest command[^uv]:
 
 ```sh
 uvx microgallery ingest --output webp/ \
@@ -102,3 +102,8 @@ this mode `--quality` and `--compression` tune compression effort, with
 uvx microgallery ingest --output webp/ --lossless --quality 90 --compression 6 \
   "Beautiful pics-20270101T181829Z-1-*.zip"
 ```
+
+[^uv]: Install the [uv](https://docs.astral.sh/uv/) package manager first, for
+    example with `brew install uv` or `pip install uv`, or see the
+    [installation guide](https://docs.astral.sh/uv/getting-started/installation/)
+    for more options.
