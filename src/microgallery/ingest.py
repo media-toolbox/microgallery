@@ -1065,12 +1065,16 @@ class BatchPlanner:
             else default_worker_count()
         )
         workers = max(1, workers)
-        if item_count is not None and item_count > 0:
-            workers = min(workers, item_count)
-            desired = math.ceil(item_count / workers)
-            # Keep total in-flight items bounded to limit memory for large images.
-            max_batch = max(1, MAX_IN_FLIGHT_ITEMS // workers)
-            self.batch_size = max(1, min(desired, max_batch))
+        if item_count is not None:
+            if item_count <= 0:
+                workers = 1
+                self.batch_size = 1
+            else:
+                workers = min(workers, item_count)
+                desired = math.ceil(item_count / workers)
+                # Keep total in-flight items bounded to limit memory for large images.
+                max_batch = max(1, MAX_IN_FLIGHT_ITEMS // workers)
+                self.batch_size = max(1, min(desired, max_batch))
         else:
             self.batch_size = 1
         self.worker_count = workers
@@ -1095,8 +1099,16 @@ class BatchProcessor:
         self.pending: list[tuple[int, Future[list[IngestOutcome]]]] = []
         self.results: dict[int, list[IngestOutcome]] = {}
         self.next_index = 0
+        self.started = False
 
     def __enter__(self) -> BatchProcessor:
+        return self
+
+    def setup_workers(self) -> None:
+        """Start the worker pool and log it before the first batch."""
+        if self.started:
+            return
+        self.started = True
         if self.planner.worker_count > 1:
             logger.info(
                 "Using %d worker threads for parallel image conversion "
@@ -1113,7 +1125,6 @@ class BatchProcessor:
                 "Using 1 worker in the main thread "
                 "(sequential image conversion)."
             )
-        return self
 
     def __exit__(
         self,
@@ -1141,6 +1152,7 @@ class BatchProcessor:
         """Start or run the current batch."""
         if not self.batch:
             return
+        self.setup_workers()
         batch = self.batch
         self.batch = []
         self.next_index += 1

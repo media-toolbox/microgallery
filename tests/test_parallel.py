@@ -45,6 +45,10 @@ def test_batch_planner_uses_available_cores(
     assert single.worker_count == 1
     assert single.batch_size == 1
 
+    empty = BatchPlanner(item_count=0)
+    assert empty.worker_count == 1
+    assert empty.batch_size == 1
+
 
 def test_ingest_parallelizes_image_conversions(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -160,3 +164,22 @@ def test_batch_planner_caps_workers_for_high_core_counts(
 
     assert planner.worker_count == 4
     assert planner.batch_size == 8
+
+
+def test_ingest_zero_items_does_not_start_workers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Zero-item ingest does not log worker setup or start a pool."""
+    archive = make_archive(
+        tmp_path / "empty.zip", {"notes.txt": b"not an image"}
+    )
+    monkeypatch.setattr("microgallery.ingest.os.cpu_count", lambda: 16)
+
+    result = CliRunner().invoke(
+        cli, ["ingest", "-o", str(tmp_path / "webp"), str(archive)]
+    )
+
+    assert result.exit_code == 0, result.output
+    assert "No supported images found." in result.output
+    assert "worker threads" not in result.output
+    assert "worker in the main thread" not in result.output
