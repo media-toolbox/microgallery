@@ -1,7 +1,6 @@
 """Tests for ingest statistics recorded in mgingest.toml."""
 
 import io
-import tomllib
 import zipfile
 from pathlib import Path
 
@@ -11,6 +10,11 @@ from PIL import Image
 
 from microgallery.cli import cli
 from microgallery.stats import STATS_FILENAME
+
+try:
+    import tomllib
+except ModuleNotFoundError:  # Python < 3.11
+    import tomli as tomllib  # type: ignore[no-redef]
 
 
 def make_image(color: tuple[int, int, int] = (120, 80, 40)) -> bytes:
