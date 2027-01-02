@@ -1,27 +1,12 @@
 # Backlog
 
 ## Iteration +2
-- Progress: Add `tqdm` to display a progress bar on `microgallery ingest`
-  operations that does not interfere with its log output.
-  To enable this, the process will need to sweep all input
-  sources before actually processing them, in order to count the
-  maximum number of items to process. This will also make up a
-  nice `--dry-run` feature along the way, which will just emulate
-  processing without doing anything.
-- Performance: Currently, processing 30 MB .cr3 files with
-  resizing and format conversion is just too slow in Python,
-  especially when processing large input archives like 20 GB
-  in total size from 9 Zip archives, or more. When thinking
-  about both the resize and the conversion operations as nodes
-  on a graph, is there a backend available that could do both
-  in a single step? If ImageMagick is already capable of doing
-  that, why not restructure the code so resize+convert are no
-  longer considered separately, but better uniformly.
-- Docs: Let's start a deep research on other tools in
-  `docs/prior-art.md`, considering `photoview/photoview`
-  and a [list of other software].
-
-## Iteration +3
+- Performance: What about batching all items and processing
+  the batches in parallel? The optimal number of batches can
+  be derived from the number of available processor cores
+  based on how other similar applications are doing it. I am
+  sure there is a sensible default formula to optimize those
+  kinds of workloads.
 - Statistics collection & reporting: When running `microgallery
   ingest`, data can be captured about what's inside. Let's
   collect statistics information in `mgingest.toml` by recording
@@ -30,25 +15,34 @@
   metadata about total input size, processed number of input
   archives or folders, number of input items, and the output
   total size, and number of items.
-- Rather a feature for `gallery-maker`, it would be sweet to be
-  able to operate using the keyboard only. Let's use all four arrow
-  keys for that purpose: Arrow down will open the zoom modal, with
+
+## Iteration +3
+- Navigation: Rather a feature for `gallery-maker`, it would be
+  sweet to be able to operate using the keyboard only.
+  Let's use all four arrow keys for that purpose:
+  Arrow down will open the zoom modal, with
   the leftmost top picture in the current viewport. Arrow up will
   close the zoom modal again. When inside the modal, the arrow left
   and right keys can be used to advance through the gallery pictures
   in a forward or reverse direction.
-- Reporting, also a feature for `gallery-maker`: It would be nice
+- Reporting: Also a feature for `gallery-maker`, it would be nice
   to be able to display that collected metadata inside an
   information box flyout on the HTML output index page.
+  `gallery-maker` should provide a generic inlet for arbitrary
+  HTML content. Display-wise, the top right corner could host
+  an "info" button/element, that would be the hover target for
+  the flyout panel that displays the report content.
+- Reporting: microgallery would use the last new feature of
+  `gallery-maker` to populate the report HTML with a nicely
+  formatted message generated from report metadata.
   The `mgingest.toml` file is used to carry that information
-  forward to `microgallery index`. It should use it
-  to interpolate it into humanized messages like this:
+  forward from the `ingest` to the `index` step. When invoking
+  `index`, a reasonable default template to feed into `gallery-maker`
+  can look like this:
   > Processed 19.2 GB in 9 archive(s): 598 images converted, 0 skipped, 0 failed.
   > The result is 33 MiB in 613 WebP files with an average file size of ~55.1 KiB.
   > The shrinking parameters were `--resize 1024x --lossy --quality 70 --compression 6`.
-  > Enjoy.
-- `microgallery edit` could come after `microgallery ingest`,
-  and loop in [35mm.photo] served through [responder].
+  > Enjoy your gallery.
 
 ## Iteration +4
 - Service: When aiming at Privacy++, make sure nothing gets
@@ -68,6 +62,8 @@
   and about how to transition between them.
 - Encryption: What about encryption-at-rest?
 - Naming things: Daumenkino, Image Vault
+- `microgallery edit` could come after `microgallery ingest`,
+  and loop in [35mm.photo] served through [responder].
 
 
 [35mm.photo]: https://github.com/theanam/35mm.photo
