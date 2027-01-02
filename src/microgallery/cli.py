@@ -35,10 +35,9 @@ from .ingest import (
 )
 from .resize import ResizeError, ResizeSpec
 from .stats import (
-    STATS_FILENAME,
     IngestStats,
     StatsError,
-    StatsFile,
+    StatsStore,
     StatsWriteError,
 )
 
@@ -156,19 +155,11 @@ class ConfigSource:
         assert project is not None
         return project
 
-    def stats_path(self) -> Path:
-        """Return the statistics file path in the current working directory."""
-        return Path.cwd() / STATS_FILENAME
-
-
 class IngestOperation:
     """Run an ingest configuration and report its results."""
 
-    def __init__(
-        self, config: IngestConfig, stats_path: Path | None = None
-    ) -> None:
+    def __init__(self, config: IngestConfig) -> None:
         self.config = config
-        self.stats_path = stats_path or Path.cwd() / STATS_FILENAME
         self.expanded_archives: tuple[Path, ...] = ()
         self.plan: IngestPlan | None = None
 
@@ -224,15 +215,8 @@ class IngestOperation:
         started_at: datetime,
         duration: float,
     ) -> None:
-        """Append metadata about this ingest operation to mgingest.toml."""
-        stats_file = StatsFile(self.stats_path)
-        if not stats_file.is_writable():
-            logger.warning(
-                "Current working directory %s is not writable; "
-                "skipping ingest statistics.",
-                self.stats_path.parent,
-            )
-            return
+        """Store metadata for this ingest operation as a unique sidecar file."""
+        store = StatsStore.for_output(self.config.output_dir)
         try:
             input_size = sum(
                 path.stat().st_size
@@ -269,11 +253,11 @@ class IngestOperation:
                 compression=self.config.compression,
                 overwrite=self.config.overwrite,
             )
-            stats_file.append(stats)
+            store.write(stats)
         except StatsWriteError as exc:
             logger.warning(
                 "Cannot write ingest statistics to %s: %s; skipping.",
-                self.stats_path,
+                store.directory,
                 exc,
             )
         except (OSError, StatsError) as exc:
@@ -427,8 +411,7 @@ def ingest(
     config_path: Path | None,
 ) -> None:
     """Extract images from archives and convert them to WebP."""
-    source = ConfigSource(config_path)
-    configured = source.ingest()
+    configured = ConfigSource(config_path).ingest()
     defaults = configured if configured is not None else IngestConfig()
     try:
         resize = (
@@ -450,7 +433,7 @@ def ingest(
         overwrite=overwrite if overwrite is not None else defaults.overwrite,
         dry_run=dry_run if dry_run is not None else defaults.dry_run,
     )
-    IngestOperation(config, stats_path=source.stats_path()).execute()
+    IngestOperation(config).execute()
 
 
 @cli.command()
@@ -537,15 +520,12 @@ def index(
 )
 def process(config_path: Path | None) -> None:
     """Ingest images and generate the gallery using mgproject.toml."""
-    source = ConfigSource(config_path)
-    project = source.project()
+    project = ConfigSource(config_path).project()
     if not project.ingest.archives:
         raise click.ClickException(
             "[ingest].archives must configure at least one archive"
         )
-    IngestOperation(
-        project.ingest, stats_path=source.stats_path()
-    ).execute()
+    IngestOperation(project.ingest).execute()
     if project.ingest.dry_run:
         click.echo("Dry run: skipping gallery generation.")
         return

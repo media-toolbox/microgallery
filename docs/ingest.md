@@ -90,11 +90,16 @@ generation is skipped as well.
 
 ## Ingest statistics
 
-Each non-dry-run ingest appends a record to `mgingest.toml` in the current
-working directory. Existing records are preserved. Generated WebP size and item
-counts reflect the full output folder after the operation. If the current
-working directory is not writable, microgallery logs a warning and skips
-statistics without failing the ingest.
+Each non-dry-run ingest writes a unique TOML file into a hidden sidecar
+directory next to the output folder, for example `webp/` stores its metadata in
+`.webp.mgingest/`. Separate files per operation avoid read-modify-write races
+when multiple microgallery instances run concurrently or write into the same
+output folder, while keeping the static gallery folder itself clean.
+Generated WebP size and item counts reflect the full output folder after the
+operation. If a metadata file cannot be written, microgallery logs a warning
+and skips statistics without failing the ingest.
+
+Each file contains a single record:
 
 ```toml
 version = 1
@@ -118,7 +123,7 @@ compression = 6
 overwrite = false
 ```
 
-Dry runs do not create or update `mgingest.toml`.
+Dry runs do not create or update metadata files.
 
 ## Resize images
 

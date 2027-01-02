@@ -1,9 +1,10 @@
-"""Ingest statistics persisted in ``mgingest.toml``."""
+"""Ingest statistics persisted as per-operation TOML files."""
 
 from __future__ import annotations
 
 import os
 import tempfile
+import uuid
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -15,15 +16,12 @@ except ModuleNotFoundError:  # Python < 3.11
 
 import tomli_w
 
-STATS_FILENAME = "mgingest.toml"
-
-
 class StatsError(Exception):
     """Raised when ingest statistics cannot be read or written."""
 
 
 class StatsWriteError(StatsError):
-    """Raised when the statistics file cannot be written."""
+    """Raised when a statistics file cannot be written."""
 
 
 @dataclass(frozen=True)
@@ -71,90 +69,82 @@ class IngestStats:
         return record
 
 
-class StatsFile:
-    """Append ingest operation metadata to an ``mgingest.toml`` file."""
+class StatsStore:
+    """Write one unique TOML metadata file per ingest operation."""
 
-    def __init__(self, path: Path) -> None:
-        self.path = path
+    def __init__(self, directory: Path) -> None:
+        self.directory = directory
 
-    def is_writable(self) -> bool:
-        """Return whether the statistics directory can accept a new file."""
-        directory = self.path.parent
-        if not directory.is_dir() or not os.access(directory, os.W_OK):
-            return False
-        probe: Path | None = None
-        try:
-            fd, name = tempfile.mkstemp(
-                prefix=f".{self.path.name}.",
-                suffix=".check",
-                dir=directory,
-            )
-            os.close(fd)
-            probe = Path(name)
-            return True
-        except OSError:
-            return False
-        finally:
-            if probe is not None:
-                probe.unlink(missing_ok=True)
+    @classmethod
+    def for_output(cls, output_dir: Path) -> StatsStore:
+        """Return the metadata store next to an output folder."""
+        resolved = output_dir.resolve()
+        directory = resolved.parent / f".{resolved.name}.mgingest"
+        return cls(directory)
 
-    def append(self, stats: IngestStats) -> None:
-        """Append one ingest operation record to the statistics file."""
-        document = self.read()
-        records = document.get("ingest", [])
-        if not isinstance(records, list):
-            raise StatsError(
-                f"[ingest] in {self.path} must be an array of tables"
-            )
-        records.append(stats.to_dict())
-        document["ingest"] = records
-        if "version" not in document:
-            document = {"version": 1, **document}
+    def write(self, stats: IngestStats) -> Path:
+        """Write a unique statistics file atomically and return its path."""
+        stamp = "".join(ch for ch in stats.timestamp if ch.isalnum())
+        filename = f"ingest-{stamp}-{uuid.uuid4().hex}.toml"
+        document = {
+            "version": 1,
+            "ingest": [stats.to_dict()],
+        }
         try:
             content = tomli_w.dumps(document)
         except Exception as exc:
             raise StatsError(
-                f"cannot serialize statistics for {self.path}: {exc}"
+                f"cannot serialize statistics for {self.directory}: {exc}"
             ) from exc
-        self.write_atomic(content)
+        return self.write_atomic(filename, content)
 
-    def read(self) -> dict[str, Any]:
-        """Read the existing statistics document."""
-        if not self.path.exists():
-            return {}
-        try:
-            document = tomllib.loads(self.path.read_text(encoding="utf-8"))
-        except OSError as exc:
-            raise StatsError(
-                f"cannot read statistics file {self.path}: {exc}"
-            ) from exc
-        except tomllib.TOMLDecodeError as exc:
-            raise StatsError(
-                f"invalid TOML in statistics file {self.path}: {exc}"
-            ) from exc
-        if not isinstance(document, dict):
-            raise StatsError(
-                f"statistics file {self.path} must contain a TOML table"
-            )
-        return document
-
-    def write_atomic(self, content: str) -> None:
-        """Write text through a temporary file and atomically replace target."""
+    def write_atomic(self, filename: str, content: str) -> Path:
+        """Write text through a temporary file and atomically create target."""
         temporary: Path | None = None
+        target = self.directory / filename
         try:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
+            self.directory.mkdir(parents=True, exist_ok=True)
             fd, name = tempfile.mkstemp(
-                prefix=f".{self.path.name}.",
+                prefix=f".{filename}.",
                 suffix=".tmp",
-                dir=self.path.parent,
+                dir=self.directory,
             )
             temporary = Path(name)
             with os.fdopen(fd, "w", encoding="utf-8") as handle:
                 handle.write(content)
-            os.replace(temporary, self.path)
+            os.replace(temporary, target)
+            return target
         except OSError as exc:
             if temporary is not None:
                 temporary.unlink(missing_ok=True)
             raise StatsWriteError(
-                f"cannot write statistics file {self.path}: {exc}"
+                f"cannot write statistics file {target}: {exc}"
             ) from exc
+
+    def read_records(self) -> list[dict[str, Any]]:
+        """Read all ingest records from the metadata directory."""
+        if not self.directory.is_dir():
+            return []
+        records: list[dict[str, Any]] = []
+        for path in sorted(self.directory.glob("*.toml")):
+            try:
+                document = tomllib.loads(path.read_text(encoding="utf-8"))
+            except OSError as exc:
+                raise StatsError(
+                    f"cannot read statistics file {path}: {exc}"
+                ) from exc
+            except tomllib.TOMLDecodeError as exc:
+                raise StatsError(
+                    f"invalid TOML in statistics file {path}: {exc}"
+                ) from exc
+            if not isinstance(document, dict):
+                raise StatsError(
+                    f"statistics file {path} must contain a TOML table"
+                )
+            entries = document.get("ingest", [])
+            if not isinstance(entries, list):
+                raise StatsError(
+                    f"[ingest] in {path} must be an array of tables"
+                )
+            records.extend(entries)
+        return records
